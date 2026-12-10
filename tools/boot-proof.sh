@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Apache-2.0 · (c) Rodrigo Vicente - TeamX Agency
 # boot-proof.sh — a tiny app boots, and offers only what it can actually do.
 #
 #   tools/boot-proof.sh          # run from the app root, after `composer install`
