@@ -1,6 +1,13 @@
 # Changelog
 
 
+## [0.55.4](https://github.com/getmilpa/framework/compare/v0.55.3...v0.55.4) (2026-12-14)
+
+
+### Bug Fixes
+
+* **tests:** remove no-op ReflectionMethod::setAccessible() calls deprecated in PHP 8.5 ([#180](https://github.com/getmilpa/framework/issues/180)) ([e4a8711](https://github.com/getmilpa/framework/commit/e4a8711c77f920d414412b8b8fcbca26694a0ddf))
+
 ## [0.55.3](https://github.com/getmilpa/framework/compare/v0.55.2...v0.55.3) (2026-10-11)
 
 
