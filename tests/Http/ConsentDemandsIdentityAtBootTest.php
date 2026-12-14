@@ -154,7 +154,6 @@ final class ConsentDemandsIdentityAtBootTest extends TestCase
     private function assertGuarded(array $exposed, bool $hayPolitica): void
     {
         $method = new \ReflectionMethod(OperationsHttpPlugin::class, 'assertGuarded');
-        $method->setAccessible(true);
         $method->invoke($this->plugin(), $exposed, $hayPolitica);
     }
 

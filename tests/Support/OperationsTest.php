@@ -251,7 +251,6 @@ final class OperationsTest extends TestCase
     {
         $ops = new AgentOperations(new DIContainer());
         $m = new \ReflectionMethod($ops, 'segundaOpinion');
-        $m->setAccessible(true);
 
         self::assertSame([], $m->invoke($ops));
 
@@ -263,7 +262,6 @@ final class OperationsTest extends TestCase
 
         $conClave = new AgentOperations($contenedor);
         $m2 = new \ReflectionMethod($conClave, 'segundaOpinion');
-        $m2->setAccessible(true);
 
         self::assertSame(['plugins_disable', 'plugins_lock'], $m2->invoke($conClave));
     }
@@ -286,7 +284,6 @@ final class OperationsTest extends TestCase
 
         $ops = new AgentOperations($contenedor);
         $m = new \ReflectionMethod($ops, 'llm');
-        $m->setAccessible(true);
 
         self::assertInstanceOf(\Milpa\AiGateway\LlmService::class, $m->invoke($ops));
     }
@@ -310,14 +307,12 @@ final class OperationsTest extends TestCase
 
         $ops = new AgentOperations($contenedor);
         $m = new \ReflectionMethod($ops, 'alternativasObservables');
-        $m->setAccessible(true);
 
         self::assertSame(['plugins_disable' => 'plugins_simulate'], $m->invoke($ops));
 
         // Y sin la clave, no hay alternativa: la negativa vuelve a ser la de antes.
         $vacio = new AgentOperations(new DIContainer());
         $m2 = new \ReflectionMethod($vacio, 'alternativasObservables');
-        $m2->setAccessible(true);
         self::assertSame([], $m2->invoke($vacio));
     }
 
