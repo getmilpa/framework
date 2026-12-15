@@ -1,6 +1,13 @@
 # Changelog
 
 
+## [0.56.0](https://github.com/getmilpa/framework/compare/v0.55.4...v0.56.0) (2026-12-15)
+
+
+### Features
+
+* **http:** wire opt-in config/http.php middleware, HttpProjector logger, and exposedOperations() ([#182](https://github.com/getmilpa/framework/issues/182)) ([cc7e153](https://github.com/getmilpa/framework/commit/cc7e15377bad700b5ebfeb26affbebd6704703c4))
+
 ## [0.55.4](https://github.com/getmilpa/framework/compare/v0.55.3...v0.55.4) (2026-12-14)
 
 
