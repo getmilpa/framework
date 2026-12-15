@@ -33,10 +33,15 @@ declare(strict_types=1);
  *
  * Un átomo que declara `scopes` o `permission` NO se sirve sin una política de identidad: el arranque
  * se detiene y dice cuál falta. Registra en el contenedor un `Milpa\Console\Http\OperationHttpPolicy`
- * —`milpa/admin` publica el que usa `milpa/auth`— o expón sólo operaciones sin scopes.
+ * —`milpa/auth` publica `Milpa\Auth\Http\AuthOperationHttpPolicy`— o expón sólo operaciones sin scopes.
  *
- * @return array{expose: list<string>}
+ * `middleware` (opt-in, vacío por defecto → costo cero apagado) declara middlewares PSR-15 globales
+ * que envuelven el enrutamiento y despacho en orden de declaración (p. ej. `RequestScopeMiddleware`,
+ * `TelemetryMiddleware`, `CsrfMiddleware`, `SessionHardeningMiddleware`, `RateLimitMiddleware`).
+ *
+ * @return array{expose: list<string>, middleware?: list<\Psr\Http\Server\MiddlewareInterface|class-string<\Psr\Http\Server\MiddlewareInterface>>}
  */
 return [
     'expose' => [],
+    'middleware' => [],
 ];

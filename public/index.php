@@ -12,6 +12,7 @@
 
 declare(strict_types=1);
 
+use App\Http\HttpMiddlewareConfig;
 use App\Http\IdentityChain;
 use Milpa\Runtime\Http\ExceptionMiddleware;
 use Milpa\Runtime\Http\RequestHandler;
@@ -98,7 +99,7 @@ $watch?->booted();
 $psr17 = new Psr17Factory();
 $request = (new ServerRequestCreator($psr17, $psr17, $psr17, $psr17))->fromGlobals();
 
-$handler = new RequestHandler($kernel, $psr17);
+$handler = new RequestHandler($kernel, $psr17, HttpMiddlewareConfig::fromRoot($root));
 
 // La cadena de autenticación, si esta app la cableó. `AuthenticateMiddleware` resuelve el
 // `Authorization: Bearer …` a un contexto verificado y lo deja en el atributo que las compuertas

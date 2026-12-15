@@ -26,6 +26,7 @@ use Milpa\Interfaces\Di\DIContainerInterface;
 use Milpa\Interfaces\Plugin\PluginInterface;
 use Milpa\Runtime\Http\RouteProviderInterface;
 use Nyholm\Psr7\Factory\Psr17Factory;
+use Psr\Log\LoggerInterface;
 
 /**
  * Sirve por HTTP las operaciones que `config/http.php` nombra — y NADA más.
@@ -129,6 +130,9 @@ class OperationsHttpPlugin implements PluginInterface, RouteProviderInterface
         $eventos = $this->container->has(MilpaEventDispatcherInterface::class)
             ? $this->container->get(MilpaEventDispatcherInterface::class)
             : null;
+        $logger = $this->container->has(LoggerInterface::class)
+            ? $this->container->get(LoggerInterface::class)
+            : null;
         $proyector = new HttpProjector(
             $expuestas,
             $this->container,
@@ -137,11 +141,24 @@ class OperationsHttpPlugin implements PluginInterface, RouteProviderInterface
             tokens: new FileConfirmTokenStore($this->appRoot() . '/storage/confirm-tokens.json'),
             policy: $politica instanceof OperationHttpPolicy ? $politica : null,
             dispatcher: $eventos instanceof MilpaEventDispatcherInterface ? $eventos : null,
+            logger: $logger instanceof LoggerInterface ? $logger : null,
         );
 
         $this->container->registerService(HttpProjector::class, $proyector);
 
         return $proyector->routes();
+    }
+
+    /**
+     * Returns the operations explicitly exposed by `config/http.php` so opt-in capabilities such as
+     * `milpa/openapi` can inspect the live HTTP operation surface without re-parsing config files
+     * (greenhouse decisions/0650).
+     *
+     * @return list<Operation>
+     */
+    public function exposedOperations(): array
+    {
+        return $this->exposed();
     }
 
     /**
@@ -281,7 +298,7 @@ class OperationsHttpPlugin implements PluginInterface, RouteProviderInterface
                 'config/http.php expone operaciones que exigen identidad o consentimiento ('
                 . implode(', ', $protegidas) . ') '
                 . 'y esta app no registró un ' . OperationHttpPolicy::class . '. '
-                . 'Registra uno —milpa/admin publica el que usa milpa/auth— o quita esas de la lista.',
+                . 'Registra uno —milpa/auth publica AuthOperationHttpPolicy— o quita esas de la lista.',
             );
         }
     }

@@ -53,6 +53,7 @@ declare(strict_types=1);
 //         php_server { index worker.php }
 //     }
 
+use App\Http\HttpMiddlewareConfig;
 use App\Http\IdentityChain;
 use Milpa\AppRuntime\Support\KernelDefinition;
 use Milpa\Runtime\Http\ExceptionMiddleware;
@@ -99,7 +100,7 @@ $boot = static function () use ($root, &$debug): array {
     $boot['container']->registerService(Kernel::class, $kernel);
     $psr17 = new Psr17Factory();
 
-    return [$kernel, $psr17, new RequestHandler($kernel, $psr17), new ExceptionMiddleware($psr17, $logger, (bool) ($config['app']['debug'] ?? false))];
+    return [$kernel, $psr17, new RequestHandler($kernel, $psr17, HttpMiddlewareConfig::fromRoot($root)), new ExceptionMiddleware($psr17, $logger, (bool) ($config['app']['debug'] ?? false))];
 };
 
 // Fingerprint BEFORE booting: a write that lands while the kernel boots reads as a change.
