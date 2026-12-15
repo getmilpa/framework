@@ -50,7 +50,8 @@ done
 # la capacidad DESDE la app y deja rastro (greenhouse decisions/0193, decisions/0194). El catálogo
 # tenía razón y la puerta estaba caduca; subir la restricción de app-runtime fue lo que lo destapó
 # (greenhouse decisions/0267).
-php bin/coa capabilities 2>&1 | grep -q 'coa capabilities:enable milpa/agent' \
+CAPACIDADES=$(php bin/coa capabilities 2>&1)
+grep -q 'coa capabilities:enable milpa/agent' <<<"$CAPACIDADES" \
   || { echo "no enseña el camino"; exit 1; }
 
 echo "tiny ok: arranca, no promete lo que no puede, y dice cómo crecer"
