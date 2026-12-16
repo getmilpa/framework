@@ -1,6 +1,13 @@
 # Changelog
 
 
+## [0.58.0](https://github.com/getmilpa/framework/compare/v0.57.0...v0.58.0) (2026-12-16)
+
+
+### Features
+
+* adopt Dynamic UI v2 floors (app-runtime &gt;=0.239, live-web &gt;=0.33) ([#186](https://github.com/getmilpa/framework/issues/186)) ([32c64c3](https://github.com/getmilpa/framework/commit/32c64c318538cce365d49d3c84a0a5f605b99ead))
+
 ## [0.57.0](https://github.com/getmilpa/framework/compare/v0.56.0...v0.57.0) (2026-12-16)
 
 
