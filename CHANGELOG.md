@@ -1,6 +1,13 @@
 # Changelog
 
 
+## [0.57.0](https://github.com/getmilpa/framework/compare/v0.56.0...v0.57.0) (2026-12-16)
+
+
+### Features
+
+* **proposals:** wire ProposalOperations and bump core/app-runtime floors ([#184](https://github.com/getmilpa/framework/issues/184)) ([effb3f4](https://github.com/getmilpa/framework/commit/effb3f4fa9d52e0590120750784ab8406f8bcabb))
+
 ## [0.56.0](https://github.com/getmilpa/framework/compare/v0.55.4...v0.56.0) (2026-12-15)
 
 
