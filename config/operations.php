@@ -120,4 +120,8 @@ return [
     // because somebody opened a page is authority a panel does not have») are decisions about the VERB,
     // and this operation has none. An app that declares no services gets an empty list, not an error.
     Milpa\AppRuntime\Operations\StackOperations::class,
+
+    // Append-only architectural proposal channel ("Sin autoridad != sin voz", greenhouse decisions/0650):
+    // agents voice friction via `proposal:raise` with zero authority escalation; humans adjudicate via `proposal:resolve`.
+    Milpa\AppRuntime\Operations\ProposalOperations::class,
 ];
