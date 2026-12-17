@@ -1,6 +1,19 @@
 # Changelog
 
 
+## [0.59.1](https://github.com/getmilpa/framework/compare/v0.59.0...v0.59.1) (2026-12-17)
+
+### Bug Fixes
+
+* Stamp `.milpa/framework.json` and `.github/.release-please-manifest.json` at `0.59.1` so freshly created houses record their exact birth version.
+* Verify `.milpa/framework.json`'s `version` against the published tag in `.github/workflows/release-guard.yml`, drafting any release whose shipped stamp drifts from its tag.
+
+## [0.59.0](https://github.com/getmilpa/framework/compare/v0.58.1...v0.59.0) (2026-12-17)
+
+### Features
+
+* Add four governed starter recipes (`recipes/starter-*.json`) and require `milpa/app-runtime >=0.242 <1.0` ([#190](https://github.com/getmilpa/framework/pull/190)) ([5399bd1](https://github.com/getmilpa/framework/commit/5399bd1d)).
+
 ## [0.58.1](https://github.com/getmilpa/framework/compare/v0.58.0...v0.58.1) (2026-12-17)
 
 ### Bug Fixes

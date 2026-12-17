@@ -116,6 +116,19 @@ final class TheHouseRecordsWhichFrameworkItWasBornFromTest extends TestCase
         self::assertSame($manifest['.'], $record['version'], 'two files naming one version is a lie waiting to happen — this is the assertion that keeps them one');
     }
 
+    /** The release guard verifies that the shipped stamp matches the published tag. */
+    public function testTheReleaseGuardChecksTheShippedStampAgainstTheTag(): void
+    {
+        $guardPath = self::root() . '/.github/workflows/release-guard.yml';
+        self::assertFileExists($guardPath);
+
+        $guard = (string) file_get_contents($guardPath);
+        self::assertStringContainsString('contents/.milpa/framework.json?ref=$sha', $guard);
+        self::assertStringContainsString('expected_version="${TAG#v}"', $guard);
+        self::assertStringContainsString('"$stamped_version" = "$expected_version"', $guard);
+        self::assertStringContainsString('[ "$checks_ok" = yes ] && [ "$stamp_ok" = yes ]', $guard);
+    }
+
     /** Composer runs the stamp exactly once, at create-project time. */
     public function testComposerRunsTheStampWhenAHouseIsCreated(): void
     {

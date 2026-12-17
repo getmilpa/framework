@@ -119,20 +119,66 @@ jobs:
             sleep "$wait_seconds"
           done
 
+          # Also verify the shipped birth stamp in `.milpa/framework.json` matches the released tag:
+          # fresh `create-project` houses copy that version verbatim into `born.version`, so a stale
+          # stamp mislabels every house created from this release.
+          expected_version="${TAG#v}"
+          stamped_version=""
+          stamp_read=no
+          stamp_ok=no
+          if [ -n "$sha" ]; then
+            for attempt in 1 2 3; do
+              if stamp_json=$(gh api -H "Accept: application/vnd.github.raw+json" "repos/$REPO/contents/.milpa/framework.json?ref=$sha"); then
+                stamp_read=yes
+                stamped_version=$(printf '%s' "$stamp_json" | jq -r 'if type == "object" and (.version | type) == "string" then .version else "" end' 2>/dev/null || true)
+                if [ -n "$stamped_version" ] && [ "$stamped_version" = "$expected_version" ]; then
+                  stamp_ok=yes
+                fi
+                break
+              fi
+              if [ "$attempt" -lt 3 ]; then
+                sleep 2
+              fi
+            done
+          fi
+
           echo "tag $TAG → ${sha:-?}"
           echo "checks: $total · relevantes verdes: $green · relevantes no verdes: $not_green"
+          echo "stamp: .milpa/framework.json=${stamped_version:-?} (esperado: $expected_version)"
 
+          checks_ok=no
           if [ "$seen" = yes ] && [ "$green" -gt 0 ] && [ "$not_green" -eq 0 ]; then
+            checks_ok=yes
+          fi
+
+          if [ "$checks_ok" = yes ] && [ "$stamp_ok" = yes ]; then
             echo "VERDE — el release se queda publicado."
             exit 0
           fi
 
-          if [ "$seen" = yes ]; then
-            motivo="con $green check(s) relevantes en verde y $not_green sin pasar, de $total"
-          else
-            motivo="sin una lectura completa de sus checks en $((max_waits * wait_seconds)) segundos"
+          motivo=""
+          if [ "$checks_ok" != yes ]; then
+            if [ "$seen" = yes ]; then
+              motivo="con $green check(s) relevantes en verde y $not_green sin pasar, de $total"
+            else
+              motivo="sin una lectura completa de sus checks en $((max_waits * wait_seconds)) segundos"
+            fi
           fi
-          echo "::error::$TAG apunta a un commit que no pasó: $motivo"
+          if [ "$stamp_ok" != yes ]; then
+            if [ "$stamp_read" = yes ] && [ -n "$stamped_version" ]; then
+              stamp_motivo="con .milpa/framework.json en $stamped_version en vez de $expected_version"
+            elif [ "$stamp_read" = yes ]; then
+              stamp_motivo="con .milpa/framework.json sin un campo version válido (se esperaba $expected_version)"
+            else
+              stamp_motivo="sin poder leer .milpa/framework.json (se esperaba $expected_version)"
+            fi
+            if [ -n "$motivo" ]; then
+              motivo="$motivo; $stamp_motivo"
+            else
+              motivo="$stamp_motivo"
+            fi
+          fi
+          echo "::error::$TAG no pasó el release guard: $motivo"
 
           # A failed draft must still reach a person: three tries, and the issue says if all of them failed.
           drafted=no
@@ -146,12 +192,20 @@ jobs:
             fi
           done
 
+          if [ "$checks_ok" != yes ] && [ "$stamp_ok" != yes ]; then
+            razon_titulo="su commit no está verde y .milpa/framework.json no coincide con el tag"
+          elif [ "$stamp_ok" != yes ]; then
+            razon_titulo=".milpa/framework.json no coincide con el tag"
+          else
+            razon_titulo="su commit no está verde"
+          fi
+
           if [ "$drafted" = yes ]; then
-            titulo="Release $TAG pasado a borrador: su commit no está verde"
+            titulo="Release $TAG pasado a borrador: $razon_titulo"
             accion="Se pasó a **borrador** en vez de borrarlo: sale de la lista pública de releases y de \`releases/latest\`, y se deshace con un clic si esto es un falso positivo."
           else
             echo "::error::No se pudo pasar $TAG a borrador en 3 intentos: sigue publicado"
-            titulo="Release $TAG sigue publicado: su commit no está verde y no se pudo pasar a borrador"
+            titulo="Release $TAG sigue publicado: $razon_titulo y no se pudo pasar a borrador"
             accion="**No se pudo pasar a borrador** en 3 intentos: sigue publicado. Hay que pasarlo a borrador a mano."
           fi
           cuerpo=$(printf '%s\n' \
