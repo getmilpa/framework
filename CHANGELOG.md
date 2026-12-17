@@ -1,6 +1,13 @@
 # Changelog
 
 
+## [0.58.1](https://github.com/getmilpa/framework/compare/v0.58.0...v0.58.1) (2026-12-17)
+
+### Bug Fixes
+
+* Read MCP command-line arguments from `$_SERVER['argv']`, preserve string options and handle a missing or malformed argument list. The compatibility entry point also works when included without a global `$argv`.
+* Validate optional identity providers against the PSR-15 middleware contract in both minimal and fully configured applications.
+
 ## [0.58.0](https://github.com/getmilpa/framework/compare/v0.57.0...v0.58.0) (2026-12-16)
 
 

@@ -314,6 +314,15 @@ final class ApplicationTest extends TestCase
 
         file_put_contents($raiz . '/config/plugins.php', "<?php\n\nreturn [\\App\\Plugins\\Huerfano\\HuerfanoPlugin::class];\n");
 
+        file_put_contents($raiz . '/config/boot.php', <<<'PHP'
+            <?php
+
+            return [
+                'container' => new \Milpa\Container\DIContainer(),
+                'plugins' => require __DIR__ . '/plugins.php',
+            ];
+            PHP);
+
         require_once $raiz . '/src/Plugins/Huerfano/HuerfanoPlugin.php';
 
         $app = new Application($raiz);
