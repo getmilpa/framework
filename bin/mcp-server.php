@@ -27,4 +27,12 @@ require __DIR__ . '/../vendor/autoload.php';
 // milpa/app-runtime, boots the same kernel as `coa`, and restarts it when what defines the house changes.
 //
 // STDOUT is the protocol, one JSON-RPC message per line; everything a person reads goes to STDERR.
-exit((new Application(\dirname(__DIR__)))->run([$argv[0], 'mcp', ...\array_slice($argv, 1)]));
+$arguments = $_SERVER['argv'] ?? [];
+$arguments = \is_array($arguments) ? \array_values($arguments) : [];
+$script = \array_shift($arguments);
+
+exit((new Application(\dirname(__DIR__)))->run([
+    \is_string($script) ? $script : __FILE__,
+    'mcp',
+    ...\array_filter($arguments, 'is_string'),
+]));
