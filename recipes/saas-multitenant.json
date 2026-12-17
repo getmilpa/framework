@@ -1,0 +1,55 @@
+{
+    "$comment": "Governed Starter Recipe: Multi-tenant SaaS with per-request isolation (milpa/request-scope), scope auth, transactional SQL, explicit state machines, and filtered queries. Inspect free with `php bin/coa recipe:plan --recipe=saas-multitenant` or apply with `php bin/coa recipe:apply --recipe=saas-multitenant --sign`.",
+    "foundation": {
+        "domain": "Multi-tenant SaaS platform",
+        "objective": "Serve isolated tenant workspaces with explicit state transitions, filtered queries, and zero cross-tenant leakage under concurrent workers",
+        "boundaries": [
+            "tenant context bound strictly per request via milpa/request-scope and reset in finally blocks",
+            "no ambient global scopes or static tenant state",
+            "explicit state-machine transitions and scoped authorization on every mutation"
+        ]
+    },
+    "requires": {
+        "capabilities": [
+            "milpa/sql",
+            "milpa/data",
+            "milpa/auth",
+            "milpa/request-scope",
+            "milpa/state-machine",
+            "milpa/filtered-queries",
+            "milpa/devtools"
+        ]
+    },
+    "work": [
+        {
+            "op": "make",
+            "args": {
+                "what": "migration",
+                "plugin": "Workspaces",
+                "name": "CreateWorkspacesTable",
+                "table": "workspaces",
+                "description": "Create tenant workspaces table"
+            }
+        },
+        {
+            "op": "make",
+            "args": {
+                "what": "entity",
+                "plugin": "Workspaces",
+                "name": "Workspace",
+                "fields": "slug:string:64, name:string:120, status:string:24, active:bool"
+            }
+        },
+        {
+            "op": "make",
+            "args": {
+                "what": "operation",
+                "plugin": "Workspaces",
+                "name": "CreateWorkspace",
+                "operation": "workspaces:create",
+                "entity": "Workspace",
+                "fields": "slug:string, name:string"
+            }
+        }
+    ]
+}
