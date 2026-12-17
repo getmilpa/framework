@@ -97,7 +97,7 @@ final class IdentityChain
                     get_debug_type($verifier),
                 ));
             }
-            $chain[] = new AuthenticateMiddleware($verifier);
+            $chain[] = self::middleware(AuthenticateMiddleware::class, new AuthenticateMiddleware($verifier));
         }
 
         // Ask the container only when the slot can LOAD. `has()` autoloads a class to decide whether it
@@ -106,18 +106,24 @@ final class IdentityChain
         // evidence/0521, control F7 — a fresh app with no door died at `GET /capabilities`). The
         // interface the class implements is the guard: absent, the slot cannot exist and is not asked.
         if (interface_exists(self::PASSKEY_SESSION_NEEDS) && $container->has(self::PASSKEY_SESSION)) {
-            $session = $container->get(self::PASSKEY_SESSION);
-            if (!$session instanceof MiddlewareInterface) {
-                throw new \RuntimeException(\sprintf(
-                    'public/index.php: the service registered under %s is %s, not a PSR-15 middleware — the passkey session cannot be a principal.',
-                    self::PASSKEY_SESSION,
-                    get_debug_type($session),
-                ));
-            }
-            $chain[] = $session;
+            $chain[] = self::middleware(self::PASSKEY_SESSION, $container->get(self::PASSKEY_SESSION));
         }
 
         return new self($chain);
+    }
+
+    /** Validate both optional identity providers against the PSR-15 contract before adding them to the chain. */
+    private static function middleware(string $name, mixed $service): MiddlewareInterface
+    {
+        if (!$service instanceof MiddlewareInterface) {
+            throw new \RuntimeException(\sprintf(
+                'The identity provider %s must implement PSR-15 middleware. Received %s.',
+                $name,
+                get_debug_type($service),
+            ));
+        }
+
+        return $service;
     }
 
     /**
