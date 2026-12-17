@@ -1,6 +1,13 @@
 # Changelog
 
 
+## [0.59.0](https://github.com/getmilpa/framework/compare/v0.58.1...v0.59.0) (2026-12-17)
+
+
+### Features
+
+* add four governed starter recipes and require app-runtime &gt;=0.242 ([#190](https://github.com/getmilpa/framework/issues/190)) ([5399bd1](https://github.com/getmilpa/framework/commit/5399bd1ddeb625bde0155a83351f7c30c9820f17))
+
 ## [0.58.1](https://github.com/getmilpa/framework/compare/v0.58.0...v0.58.1) (2026-12-17)
 
 ### Bug Fixes
