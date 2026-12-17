@@ -1,0 +1,50 @@
+{
+    "$comment": "Governed Starter Recipe: Crash-safe background jobs with commit-before-ack idempotency, exponential retries, dead-letter queue (jobs:status/work/dlq:list/dlq:retry), SQL storage, and redacted telemetry. Inspect free with `php bin/coa recipe:plan --recipe=worker-jobs` or apply with `php bin/coa recipe:apply --recipe=worker-jobs --sign`.",
+    "foundation": {
+        "domain": "Idempotent background job worker",
+        "objective": "Process versioned background jobs in bounded supervisor steps with commit-before-ack idempotency, dead-letter recovery, and correlated telemetry",
+        "boundaries": [
+            "never spawn background daemons; external supervisors run bounded `jobs:work --max=N` steps",
+            "every job handler is idempotent by idempotencyKey before queue acknowledgement",
+            "secrets redacted automatically from telemetry spans and job logs"
+        ]
+    },
+    "requires": {
+        "capabilities": [
+            "milpa/jobs",
+            "milpa/sql",
+            "milpa/telemetry",
+            "milpa/devtools"
+        ]
+    },
+    "work": [
+        {
+            "op": "make",
+            "args": {
+                "what": "migration",
+                "plugin": "Notifications",
+                "name": "CreateDeliveriesTable",
+                "table": "deliveries",
+                "description": "Create notification deliveries ledger table"
+            }
+        },
+        {
+            "op": "make",
+            "args": {
+                "what": "job",
+                "plugin": "Notifications",
+                "name": "DeliverNotificationJob"
+            }
+        },
+        {
+            "op": "make",
+            "args": {
+                "what": "operation",
+                "plugin": "Notifications",
+                "name": "EnqueueNotification",
+                "operation": "notifications:enqueue",
+                "fields": "recipient:string, subject:string"
+            }
+        }
+    ]
+}

@@ -39,31 +39,41 @@ final class TheSkeletonShipsTheFirstHourTest extends TestCase
 
     public function testTheShippedRecipeIsOneTheAppCanApply(): void
     {
-        $file = $this->root . '/recipes/notes.json';
-        $this->assertFileExists($file);
-        $decl = json_decode((string) file_get_contents($file), true, 512, \JSON_THROW_ON_ERROR);
-        $this->assertIsArray($decl);
-
-        $recipe = Recipe::fromArray('notes', $decl);
-        $this->assertNotNull($recipe->foundation, 'the recipe founds the house: without a foundation the agent can only read');
-        $this->assertNotSame('', $recipe->foundation['domain']);
-        $this->assertNotSame('', $recipe->foundation['objective']);
-
-        // Every capability it requires is one the registry knows how to switch on — the recipe
-        // never names a package `capabilities:enable` would refuse.
+        $expectedRecipes = [
+            'notes',
+            'api-sql-auth',
+            'web-forms-live',
+            'saas-multitenant',
+            'worker-jobs',
+        ];
         $known = array_keys(Capabilities::knownOptIns());
-        foreach ($recipe->capabilities as $package) {
-            $this->assertContains($package, $known, "the recipe requires «{$package}», which no capability offers");
-        }
-        $this->assertContains('milpa/devtools', $recipe->capabilities, 'its work scaffolds, so it must switch the generators on first');
 
-        $this->assertNotSame([], $recipe->work, 'a recipe with no work is a foundation, not a recipe');
-        foreach ($recipe->work as $step) {
-            $this->assertArrayHasKey('op', $step);
-            $this->assertSame('make', $step['op'], 'the shipped recipe scaffolds; every other origin of work is a capability');
-            $this->assertArrayHasKey('args', $step);
-            foreach (['what', 'plugin', 'name'] as $required) {
-                $this->assertArrayHasKey($required, $step['args'], "`make` requires `{$required}`");
+        foreach ($expectedRecipes as $name) {
+            $file = $this->root . '/recipes/' . $name . '.json';
+            $this->assertFileExists($file);
+            $decl = json_decode((string) file_get_contents($file), true, 512, \JSON_THROW_ON_ERROR);
+            $this->assertIsArray($decl);
+
+            $recipe = Recipe::fromArray($name, $decl);
+            $this->assertNotNull($recipe->foundation, "recipe «{$name}» founds the house: without a foundation the agent can only read");
+            $this->assertNotSame('', $recipe->foundation['domain']);
+            $this->assertNotSame('', $recipe->foundation['objective']);
+
+            // Every capability it requires is one the registry knows how to switch on — the recipe
+            // never names a package `capabilities:enable` would refuse.
+            foreach ($recipe->capabilities as $package) {
+                $this->assertContains($package, $known, "recipe «{$name}» requires «{$package}», which no capability offers");
+            }
+            $this->assertContains('milpa/devtools', $recipe->capabilities, "recipe «{$name}» scaffolds, so it must switch the generators on first");
+
+            $this->assertNotSame([], $recipe->work, "recipe «{$name}» with no work is a foundation, not a recipe");
+            foreach ($recipe->work as $step) {
+                $this->assertArrayHasKey('op', $step);
+                $this->assertSame('make', $step['op'], "shipped recipe «{$name}» scaffolds; every other origin of work is a capability");
+                $this->assertArrayHasKey('args', $step);
+                foreach (['what', 'plugin', 'name'] as $required) {
+                    $this->assertArrayHasKey($required, $step['args'], "`make` requires `{$required}` in recipe «{$name}»");
+                }
             }
         }
     }
@@ -73,6 +83,8 @@ final class TheSkeletonShipsTheFirstHourTest extends TestCase
         $offered = $this->offered();
 
         $this->assertContains('recipe:apply', $offered, 'the recipe capability is wired in config/operations.php');
+        $this->assertContains('recipe:plan', $offered);
+        $this->assertContains('recipe:list', $offered);
         $this->assertContains('capabilities:enable', $offered);
         // THE BOOT-PROOF CONTROL: opting a provider in must not leak the operations of packages the app
         // never installed — those arrive by `composer require`, not by a config line. CI installs every

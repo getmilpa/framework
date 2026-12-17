@@ -1,0 +1,50 @@
+{
+    "$comment": "Governed Starter Recipe: Scoped JSON API with transactional SQL migrations (db:status/migrate/rollback), Bearer scope auth, and native OpenAPI 3.1 (openapi:export/check). Inspect free with `php bin/coa recipe:plan --recipe=api-sql-auth` or apply with `php bin/coa recipe:apply --recipe=api-sql-auth --sign`.",
+    "foundation": {
+        "domain": "Scoped SQL JSON API",
+        "objective": "Expose authenticated domain operations backed by versioned SQL migrations and drift-checked OpenAPI 3.1 contracts",
+        "boundaries": [
+            "explicit HTTP exposure in config/http.php (zero silent auto-publishing)",
+            "fail-closed Bearer scope authorization with zero session cookies on API routes",
+            "transactional SQL via milpa/sql with no ORM magic"
+        ]
+    },
+    "requires": {
+        "capabilities": [
+            "milpa/sql",
+            "milpa/auth",
+            "milpa/openapi",
+            "milpa/devtools"
+        ]
+    },
+    "work": [
+        {
+            "op": "make",
+            "args": {
+                "what": "migration",
+                "plugin": "Catalog",
+                "name": "CreateItemsTable",
+                "table": "items",
+                "description": "Create catalog items table"
+            }
+        },
+        {
+            "op": "make",
+            "args": {
+                "what": "plugin",
+                "plugin": "Catalog",
+                "name": "Catalog"
+            }
+        },
+        {
+            "op": "make",
+            "args": {
+                "what": "operation",
+                "plugin": "Catalog",
+                "name": "CreateItem",
+                "operation": "items:create",
+                "fields": "name:string, price_cents:int"
+            }
+        }
+    ]
+}

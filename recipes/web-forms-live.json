@@ -1,0 +1,42 @@
+{
+    "$comment": "Governed Starter Recipe: Server-driven Dynamic UI v2 screens paired with CSRF-protected accessible HTML5 web forms (milpa/forms + milpa/web-security). Inspect free with `php bin/coa recipe:plan --recipe=web-forms-live` or apply with `php bin/coa recipe:apply --recipe=web-forms-live --sign`.",
+    "foundation": {
+        "domain": "Server-driven web app with CSRF forms and Dynamic UI v2",
+        "objective": "Collect validated web submissions through CSRF-protected HTML5 forms and project live state onto accessible @milpa/design screens",
+        "boundaries": [
+            "zero raw HTML/CSS/JS templates in screens or component words",
+            "hardened session cookies and CSRF tokens scoped strictly to form routes",
+            "declarative Operation schemas shared across forms, CLI, and MCP"
+        ]
+    },
+    "requires": {
+        "capabilities": [
+            "milpa/data",
+            "milpa/forms",
+            "milpa/web-security",
+            "milpa/devtools"
+        ]
+    },
+    "work": [
+        {
+            "op": "make",
+            "args": {
+                "what": "entity",
+                "plugin": "Contacts",
+                "name": "Inquiry",
+                "fields": "name:string:80, email:string:160, message:text, resolved:bool"
+            }
+        },
+        {
+            "op": "make",
+            "args": {
+                "what": "operation",
+                "plugin": "Contacts",
+                "name": "SubmitInquiry",
+                "operation": "contacts:submit",
+                "entity": "Inquiry",
+                "fields": "name:string, email:string, message:string"
+            }
+        }
+    ]
+}
