@@ -1,6 +1,13 @@
 # Changelog
 
 
+## [0.59.2](https://github.com/getmilpa/framework/compare/v0.59.1...v0.59.2) (2026-12-18)
+
+### Bug Fixes
+
+* Give five console tests a temporary application root and eight agent tests their own in-memory session store. Running the tests leaves the application's session ledger untouched, even when it is large or read-only.
+* Record the template version in both release metadata and the application birth stamp.
+
 ## [0.59.1](https://github.com/getmilpa/framework/compare/v0.59.0...v0.59.1) (2026-12-17)
 
 ### Bug Fixes

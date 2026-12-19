@@ -21,7 +21,9 @@ use Milpa\Container\DIContainer;
 use Milpa\Agent\AutonomyMode;
 use Milpa\Agent\PendingQuestion;
 use Milpa\Agent\SessionStore;
+use Milpa\EventStore\EventStoreInterface;
 use Milpa\EventStore\InMemoryEventStore;
+use Milpa\Runtime\Kernel;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -103,6 +105,18 @@ final class AgentOperationTest extends TestCase
         self::fail('el grupo del agente ya no ofrece la operación «agent»');
     }
 
+    /** Keep the real tool registry while each agent gets its own ledger and service bindings. */
+    private function agentContainer(): DIContainer
+    {
+        $events = new InMemoryEventStore();
+        $container = new DIContainer();
+        $container->registerService(Kernel::class, \App\Tests\Support\OperationsTest::bootedKernel());
+        $container->registerService(EventStoreInterface::class, $events);
+        $container->registerService(SessionStore::class, new SessionStore($events));
+
+        return $container;
+    }
+
     /**
      * Un agente con llave, con herramientas, y sin red: la única parte que sale a internet está
      * sustituida.
@@ -113,9 +127,7 @@ final class AgentOperationTest extends TestCase
     {
         putenv('ANTHROPIC_API_KEY=llave-de-prueba');
 
-        $kernel = \App\Tests\Support\OperationsTest::bootedKernel();
-
-        return new class ($kernel->container(), $responder) extends AgentOperations {
+        return new class ($this->agentContainer(), $responder) extends AgentOperations {
             /** @param \Closure(string): string $responder */
             public function __construct(\Milpa\Interfaces\Di\DIContainerInterface $container, private readonly \Closure $responder)
             {
@@ -204,10 +216,9 @@ final class AgentOperationTest extends TestCase
 
         putenv('OPENAI_API_KEY=llave-openai');
 
-        $kernel = \App\Tests\Support\OperationsTest::bootedKernel();
         // La captura va por propiedad ESTÁTICA: una readonly no se puede escribir después de
         // construirse, y una referencia a un array local tampoco (`Cannot indirectly modify`).
-        $agente = new class ($kernel->container()) extends AgentOperations {
+        $agente = new class ($this->agentContainer()) extends AgentOperations {
             /** @var array<string, string> */
             public static array $visto = [];
 
@@ -355,8 +366,7 @@ final class AgentOperationTest extends TestCase
         putenv('MILPA_AGENT_API_KEY=local');
 
         try {
-            $kernel = \App\Tests\Support\OperationsTest::bootedKernel();
-            $agente = new class ($kernel->container()) extends AgentOperations {
+            $agente = new class ($this->agentContainer()) extends AgentOperations {
                 /** @var array<string, string> */
                 public static array $visto = [];
 
@@ -1338,9 +1348,7 @@ final class AgentOperationTest extends TestCase
     {
         putenv('ANTHROPIC_API_KEY=llave-de-prueba');
 
-        $kernel = \App\Tests\Support\OperationsTest::bootedKernel();
-
-        return new class ($kernel->container(), $responder) extends AgentOperations {
+        return new class ($this->agentContainer(), $responder) extends AgentOperations {
             /** @param \Closure(string, ?\Milpa\AiGateway\OptionTable): string $responder */
             public function __construct(\Milpa\Interfaces\Di\DIContainerInterface $container, private readonly \Closure $responder)
             {
