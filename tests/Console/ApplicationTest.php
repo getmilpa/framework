@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace App\Tests\Console;
 
 use App\Tests\Support\OptIn;
+use App\Tests\Support\SessionApplication;
 use Milpa\AppRuntime\Console\Application;
 use PHPUnit\Framework\TestCase;
 
@@ -367,8 +368,11 @@ final class ApplicationTest extends TestCase
     public function testSlashSessionsListsAndSwitchesWithoutAskingTheModel(): void
     {
         OptIn::needs(\Milpa\Agent\SessionStore::class);
+        SessionApplication::run($this->checkSessionSwitch(...));
+    }
 
-        $app = new Application(\dirname(__DIR__, 2));
+    private function checkSessionSwitch(Application $app): void
+    {
         $metodo = new \ReflectionMethod($app, 'preguntarAlAgente');
 
         $almacen = (new \ReflectionMethod($app, 'almacenDeSesiones'))->invoke($app);
@@ -410,12 +414,12 @@ final class ApplicationTest extends TestCase
     public function testAChildsPendingQuestionIsFoundByLineageAndNotByName(): void
     {
         OptIn::needs(\Milpa\Agent\SessionStore::class);
+        SessionApplication::run($this->checkChildLineage(...));
+    }
 
-        // La raíz del paquete, que ES una app Milpa — igual que el test de `/sessions` de arriba. Los
-        // ids llevan sufijo aleatorio porque el almacén es el de esa app y no se puede borrar de él:
-        // un stream es una bitácora, no una tabla.
+    private function checkChildLineage(Application $app): void
+    {
         $j = 'jornada-' . bin2hex(random_bytes(3));
-        $app = new Application(\dirname(__DIR__, 2));
 
         $almacen = (new \ReflectionMethod($app, 'almacenDeSesiones'))->invoke($app);
         if (!$almacen instanceof \Milpa\Agent\SessionStore) {
@@ -460,9 +464,12 @@ final class ApplicationTest extends TestCase
     public function testAnsweringAChildGoesThroughTheSameOperationWithItsOwnId(): void
     {
         OptIn::needs(\Milpa\Agent\SessionStore::class);
+        SessionApplication::run($this->checkChildAnswer(...));
+    }
 
+    private function checkChildAnswer(Application $app): void
+    {
         $j = 'jornada-' . bin2hex(random_bytes(3));
-        $app = new Application(\dirname(__DIR__, 2));
 
         $almacen = (new \ReflectionMethod($app, 'almacenDeSesiones'))->invoke($app);
         if (!$almacen instanceof \Milpa\Agent\SessionStore) {

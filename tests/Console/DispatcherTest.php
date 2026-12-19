@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace App\Tests\Console;
 
 use App\Tests\Support\OptIn;
+use App\Tests\Support\SessionApplication;
 use Milpa\AppRuntime\Console\Application;
 use PHPUnit\Framework\TestCase;
 
@@ -35,10 +36,19 @@ final class DispatcherTest extends TestCase
 {
     private function correr(string ...$args): array
     {
-        ob_start();
-        $codigo = (new Application(\dirname(__DIR__, 2)))->run(['coa', ...$args]);
+        return $this->capture(new Application(\dirname(__DIR__, 2)), ...$args);
+    }
 
-        return ['texto' => (string) ob_get_clean(), 'codigo' => $codigo];
+    private function capture(Application $app, string ...$args): array
+    {
+        ob_start();
+        try {
+            $code = $app->run(['coa', ...$args]);
+
+            return ['texto' => (string) ob_get_contents(), 'codigo' => $code];
+        } finally {
+            ob_end_clean();
+        }
     }
 
     /** Sin argumentos, la ayuda — derivada de los átomos, no escrita. */
@@ -232,7 +242,12 @@ final class DispatcherTest extends TestCase
     {
         OptIn::needs(\Milpa\AiGateway\LlmService::class);
 
-        $r = $this->correr('chat');
+        SessionApplication::run($this->checkChatFrame(...));
+    }
+
+    private function checkChatFrame(Application $app): void
+    {
+        $r = $this->capture($app, 'chat');
 
         self::assertSame(0, $r['codigo']);
         // La portada, que es con lo que abre desde que cada chat es una sesión nueva.
@@ -251,7 +266,11 @@ final class DispatcherTest extends TestCase
     {
         OptIn::needs(\Milpa\AiGateway\LlmService::class);
 
-        $app = new Application(\dirname(__DIR__, 2));
+        SessionApplication::run($this->checkChatQuestion(...));
+    }
+
+    private function checkChatQuestion(Application $app): void
+    {
         $metodo = new \ReflectionMethod($app, 'preguntarAlAgente');
 
         /** @var array{ok: bool, error?: string, sign?: string} $r */
