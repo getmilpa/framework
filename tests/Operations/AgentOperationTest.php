@@ -15,7 +15,10 @@ declare(strict_types=1);
 namespace App\Tests\Operations;
 
 use App\Tests\Support\OptIn;
+use App\Tests\Support\SessionApplication;
+use App\Tests\Support\TemporaryDirectory;
 use Milpa\AppRuntime\Operations\AgentOperations;
+use Milpa\AppRuntime\Support\AppKernel;
 use Milpa\Command\Operation;
 use Milpa\Container\DIContainer;
 use Milpa\Agent\AutonomyMode;
@@ -45,6 +48,8 @@ final class AgentOperationTest extends TestCase
     /** @var array<string, string|false> */
     private array $entornoPrevio = [];
 
+    private ?TemporaryDirectory $house = null;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -64,6 +69,7 @@ final class AgentOperationTest extends TestCase
                 putenv("{$var}={$valor}");
             }
         }
+        $this->house?->remove();
         parent::tearDown();
     }
 
@@ -101,6 +107,16 @@ final class AgentOperationTest extends TestCase
         self::fail('el grupo del agente ya no ofrece la operación «agent»');
     }
 
+    /** Run leases live under the kernel root even when the session ledger is in memory. */
+    private function sessionContainer(): DIContainer
+    {
+        $this->house ??= SessionApplication::createRoot();
+        $container = new DIContainer();
+        $container->registerService(Kernel::class, AppKernel::boot($this->house->path));
+
+        return $container;
+    }
+
     /** Keep the real tool registry while each agent gets its own ledger and service bindings. */
     private function agentContainer(): DIContainer
     {
@@ -108,8 +124,7 @@ final class AgentOperationTest extends TestCase
             self::fail('A run needs the session store and its event sink.');
         }
         $events = new InMemoryEventStore();
-        $container = new DIContainer();
-        $container->registerService(Kernel::class, \App\Tests\Support\OperationsTest::bootedKernel());
+        $container = $this->sessionContainer();
         $container->registerService(EventStoreInterface::class, $events);
         $container->registerService(SessionStore::class, new SessionStore($events));
 
@@ -466,7 +481,7 @@ final class AgentOperationTest extends TestCase
     }
 
     /**
-     * Provide the session explicitly without changing the kernel shared by other cases.
+     * Provide the session explicitly while keeping the kernel private to this test.
      *
      * @param \Closure(string): string                 $reply
      * @param array{maxTurns: int, keepLast: int}|null $compaction
@@ -474,8 +489,7 @@ final class AgentOperationTest extends TestCase
     private function sessionAgent(\Closure $reply, object $store, ?array $compaction = null, int $steps = 1): ScriptedAgent
     {
         putenv('ANTHROPIC_API_KEY=llave-de-prueba');
-        $container = new DIContainer();
-        $container->registerService(Kernel::class, \App\Tests\Support\OperationsTest::bootedKernel());
+        $container = $this->sessionContainer();
         $container->registerService(OptIn::SESSIONS, $store);
         if ($compaction !== null) {
             $container->registerService(\Milpa\Runtime\Config::class, new \Milpa\Runtime\Config(['agent' => ['compaction' => $compaction]]));

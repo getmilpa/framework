@@ -32,11 +32,21 @@ final class SessionApplication
         }
     }
 
-    /** @param \Closure(Application): void $exercise */
+    /** @param \Closure(Application, string): void $exercise Receives the console and its private root. */
     public static function run(\Closure $exercise): void
     {
-        $directory = new TemporaryDirectory();
+        $directory = self::createRoot();
+        try {
+            $exercise(new Application($directory->path), $directory->path);
+        } finally {
+            $directory->remove();
+        }
+    }
 
+    /** The caller owns the root until the console or the last agent run has finished. */
+    public static function createRoot(): TemporaryDirectory
+    {
+        $directory = new TemporaryDirectory();
         try {
             $root = $directory->path;
             foreach (['config', 'var', 'storage'] as $subdirectory) {
@@ -49,9 +59,10 @@ final class SessionApplication
                 }
             }
 
-            $exercise(new Application($root));
-        } finally {
+            return $directory;
+        } catch (\Throwable $error) {
             $directory->remove();
+            throw $error;
         }
     }
 }

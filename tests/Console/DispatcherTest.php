@@ -17,6 +17,8 @@ namespace App\Tests\Console;
 use App\Tests\Support\OptIn;
 use App\Tests\Support\SessionApplication;
 use Milpa\AppRuntime\Console\Application;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -188,24 +190,30 @@ final class DispatcherTest extends TestCase
      * La negativa sigue probada donde corresponde: {@see \App\Tests\Http\OperationsHttpTest} arma un
      * contenedor SIN política y comprueba que ahí sí se niega.
      */
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
     public function testWithIdentityWiredAProtectedOperationCanBeExposed(): void
     {
         if (!OptIn::available('Milpa\Auth\AuthContext')) {
             return;
         }
 
-        $http = \dirname(__DIR__, 2) . '/config/http.php';
-        $original = (string) file_get_contents($http);
-        file_put_contents($http, "<?php\n\nreturn ['expose' => ['plugins.list']];\n");
+        SessionApplication::run(static function (Application $app, string $root): void {
+            // The HTTP plugin locates its configuration relative to its own file.
+            $plugin = '/src/Plugins/OperationsHttpPlugin/OperationsHttpPlugin.php';
+            self::assertTrue(mkdir(\dirname($root . $plugin), 0o700, true));
+            self::assertTrue(copy(\dirname(__DIR__, 2) . $plugin, $root . $plugin));
+            require $root . $plugin;
 
-        try {
-            $r = $this->correr('plugins:list', '--json');
-        } finally {
-            file_put_contents($http, $original);
-        }
+            $config = "<?php\n\nreturn ['expose' => ['plugins.list']];\n";
+            self::assertSame(\strlen($config), file_put_contents($root . '/config/http.php', $config));
 
-        self::assertSame(0, $r['codigo'], $r['texto']);
-        self::assertStringNotContainsString('no registró un', $r['texto']);
+            $r = SessionApplication::capture($app, 'plugins:list', '--json');
+
+            self::assertSame(0, $r['codigo'], $r['texto']);
+            self::assertStringNotContainsString('no registró un', $r['texto']);
+            self::assertTrue(json_decode($r['texto'], true, 512, JSON_THROW_ON_ERROR)['ok']);
+        });
     }
 
     /**
