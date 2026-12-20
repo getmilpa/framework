@@ -67,11 +67,11 @@ final class TheSecretReachesTheBrowserAndNotGitTest extends TestCase
         file_put_contents($this->secrets, json_encode(['agent' => ['baseUrl' => $marker]], \JSON_THROW_ON_ERROR));
         chmod($this->secrets, 0o600);
 
-        self::assertSame($marker, $this->baseUrlTheHttpEntryBootsWith(), 'the secret reached the browser\'s door');
+        self::assertSame($marker, HttpBoot::setting($this->root, 'agent.baseUrl'), 'the secret reached the browser\'s door');
 
         // THE CONTROL: the same entry, with the file gone, boots without it.
         unlink($this->secrets);
-        self::assertNotSame($marker, $this->baseUrlTheHttpEntryBootsWith());
+        self::assertNotSame($marker, HttpBoot::setting($this->root, 'agent.baseUrl'));
     }
 
     /**
@@ -112,33 +112,5 @@ final class TheSecretReachesTheBrowserAndNotGitTest extends TestCase
         self::assertContains($code, [0, 1], 'git could not answer, and an unverifiable answer is not a yes');
 
         return $code === 0;
-    }
-
-    /** Runs public/index.php as the built-in server would, and reads `agent.baseUrl` from the booted kernel. */
-    private function baseUrlTheHttpEntryBootsWith(): ?string
-    {
-        $script = sys_get_temp_dir() . '/milpa-fw-secret-' . bin2hex(random_bytes(4)) . '.php';
-        file_put_contents($script, <<<'PHP_'
-            <?php
-            $_SERVER['REQUEST_URI'] = '/';
-            $_SERVER['REQUEST_METHOD'] = 'GET';
-            $_SERVER['HTTP_HOST'] = 'localhost';
-            ob_start();
-            require $argv[1] . '/public/index.php';
-            ob_end_clean();
-            /** @var \Milpa\Runtime\Kernel $kernel */
-            $config = $kernel->container()->get(\Milpa\Runtime\Config::class);
-            echo json_encode(['baseUrl' => $config->get('agent.baseUrl')]);
-            PHP_);
-        try {
-            exec(escapeshellarg(\PHP_BINARY) . ' ' . escapeshellarg($script) . ' ' . escapeshellarg($this->root) . ' 2>&1', $out, $code);
-        } finally {
-            unlink($script);
-        }
-        self::assertSame(0, $code, implode("\n", $out));
-        $decoded = json_decode((string) end($out), true);
-        self::assertIsArray($decoded, implode("\n", $out));
-
-        return \is_string($decoded['baseUrl'] ?? null) ? $decoded['baseUrl'] : null;
     }
 }

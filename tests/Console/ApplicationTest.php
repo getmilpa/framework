@@ -16,6 +16,7 @@ namespace App\Tests\Console;
 
 use App\Tests\Support\OptIn;
 use App\Tests\Support\SessionApplication;
+use App\Tests\Support\TemporaryDirectory;
 use Milpa\AppRuntime\Console\Application;
 use PHPUnit\Framework\TestCase;
 
@@ -29,11 +30,10 @@ use PHPUnit\Framework\TestCase;
  */
 final class ApplicationTest extends TestCase
 {
+    /** @return array{texto: string, codigo: int} */
     private function coa(string $args = ''): array
     {
-        $salida = [];
-        $codigo = 0;
-        exec('php ' . escapeshellarg(\dirname(__DIR__, 2) . '/bin/coa') . ' ' . $args . ' 2>&1', $salida, $codigo);
+        exec(escapeshellarg(\PHP_BINARY) . ' ' . escapeshellarg(\dirname(__DIR__, 2) . '/bin/coa') . ' ' . $args . ' 2>&1', $salida, $codigo);
 
         return ['texto' => implode("\n", $salida), 'codigo' => $codigo];
     }
@@ -217,13 +217,7 @@ final class ApplicationTest extends TestCase
      */
     private function doctorEnProceso(): array
     {
-        $app = new Application(\dirname(__DIR__, 2));
-
-        ob_start();
-        $codigo = $app->run(['coa', 'doctor']);
-        $texto = (string) ob_get_clean();
-
-        return ['texto' => $texto, 'codigo' => $codigo];
+        return SessionApplication::capture(new Application(\dirname(__DIR__, 2)), 'doctor');
     }
 
     /**
@@ -280,7 +274,16 @@ final class ApplicationTest extends TestCase
     {
         OptIn::needs(\Milpa\DevTools\Doctor\Repair::class);
 
-        $raiz = sys_get_temp_dir() . '/milpa-doctor-roto-' . bin2hex(random_bytes(4));
+        $directory = new TemporaryDirectory();
+        try {
+            $this->brokenGraph($directory->path);
+        } finally {
+            $directory->remove();
+        }
+    }
+
+    private function brokenGraph(string $raiz): void
+    {
         mkdir($raiz . '/config', 0o777, true);
         mkdir($raiz . '/src/Plugins/Huerfano', 0o777, true);
 
@@ -326,30 +329,10 @@ final class ApplicationTest extends TestCase
 
         require_once $raiz . '/src/Plugins/Huerfano/HuerfanoPlugin.php';
 
-        $app = new Application($raiz);
-        ob_start();
-        $codigo = $app->run(['coa', 'doctor']);
-        $texto = (string) ob_get_clean();
+        ['codigo' => $codigo, 'texto' => $texto] = SessionApplication::capture(new Application($raiz), 'doctor');
 
         self::assertSame(1, $codigo, $texto);
         self::assertStringContainsString('nadie.provee.esto.v1', $texto);
-
-        $this->borrar($raiz);
-    }
-
-    private function borrar(string $ruta): void
-    {
-        if (!is_dir($ruta)) {
-            return;
-        }
-        foreach (scandir($ruta) ?: [] as $e) {
-            if ($e === '.' || $e === '..') {
-                continue;
-            }
-            $hijo = $ruta . '/' . $e;
-            is_dir($hijo) ? $this->borrar($hijo) : @unlink($hijo);
-        }
-        @rmdir($ruta);
     }
 
     /**
@@ -447,7 +430,8 @@ final class ApplicationTest extends TestCase
             options: ['sí', 'no'],
         ));
 
-        $hijo = $buscar->invoke($app);
+        // Read the store again after the real child asked. The first lookup measured a different state.
+        $hijo = $buscar->invokeArgs($app, []);
         self::assertIsArray($hijo);
         self::assertSame($j . '.sub-real', $hijo['session']);
         self::assertSame('¿autorizas make?', $hijo['question']);
@@ -508,19 +492,22 @@ final class ApplicationTest extends TestCase
     {
         OptIn::needs(\Milpa\DevTools\Doctor\Repair::class);
 
-        $raiz = sys_get_temp_dir() . '/milpa-sin-kernel-' . bin2hex(random_bytes(4));
+        $directory = new TemporaryDirectory();
+        try {
+            $this->unbootableHouse($directory->path);
+        } finally {
+            $directory->remove();
+        }
+    }
+
+    private function unbootableHouse(string $raiz): void
+    {
         mkdir($raiz . '/config', 0o775, true);
         file_put_contents($raiz . '/config/plugins.php', '<?php return [];');
 
         self::assertFileDoesNotExist($raiz . '/config/boot.php', 'la raíz no puede arrancar, y ése es el punto');
 
-        $app = new Application($raiz);
-
-        ob_start();
-        $codigo = $app->run(['coa', 'repair', 'milpa/mcp-server']);
-        $texto = (string) ob_get_clean();
-
-        $this->borrar($raiz);
+        ['codigo' => $codigo, 'texto' => $texto] = SessionApplication::capture(new Application($raiz), 'repair', 'milpa/mcp-server');
 
         self::assertSame(1, $codigo, 'no repara lo que el diagnóstico no pidió');
         self::assertStringContainsString('recommends installing nothing', $texto, 'contestó, no se cayó');
@@ -532,11 +519,7 @@ final class ApplicationTest extends TestCase
     {
         OptIn::needs(\Milpa\DevTools\Doctor\Repair::class);
 
-        $app = new Application(\dirname(__DIR__, 2));
-
-        ob_start();
-        $codigo = $app->run(['coa', 'repair']);
-        $texto = (string) ob_get_clean();
+        ['codigo' => $codigo, 'texto' => $texto] = SessionApplication::capture(new Application(\dirname(__DIR__, 2)), 'repair');
 
         self::assertSame(1, $codigo);
         // 🚨 THE SHAPE, NOT THE SENTENCE. This asserted `uso: coa repair` — a dependency's exact copy,

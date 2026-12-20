@@ -59,38 +59,10 @@ final class TheMachineOverlayReachesTheBrowserTest extends TestCase
         }
         file_put_contents($this->overlay, json_encode(['agent' => ['instructions' => $marker]], \JSON_THROW_ON_ERROR));
 
-        $this->assertSame($marker, $this->instructionsTheHttpEntryBootsWith(), 'the overlay reached the browser\'s door');
+        $this->assertSame($marker, HttpBoot::setting($this->root, 'agent.instructions'), 'the overlay reached the browser\'s door');
 
         // THE CONTROL: the same entry, with the overlay gone, boots with what the human wrote (nothing).
         unlink($this->overlay);
-        $this->assertNotSame($marker, $this->instructionsTheHttpEntryBootsWith());
-    }
-
-    /** Runs public/index.php as the built-in server would, and reads `agent.instructions` from the booted kernel. */
-    private function instructionsTheHttpEntryBootsWith(): ?string
-    {
-        $script = sys_get_temp_dir() . '/milpa-fw-overlay-' . bin2hex(random_bytes(4)) . '.php';
-        file_put_contents($script, <<<'PHP_'
-            <?php
-            $_SERVER['REQUEST_URI'] = '/';
-            $_SERVER['REQUEST_METHOD'] = 'GET';
-            $_SERVER['HTTP_HOST'] = 'localhost';
-            ob_start();
-            require $argv[1] . '/public/index.php';
-            ob_end_clean();
-            /** @var \Milpa\Runtime\Kernel $kernel */
-            $config = $kernel->container()->get(\Milpa\Runtime\Config::class);
-            echo json_encode(['instructions' => $config->get('agent.instructions')]);
-            PHP_);
-        try {
-            exec(escapeshellarg(\PHP_BINARY) . ' ' . escapeshellarg($script) . ' ' . escapeshellarg($this->root) . ' 2>&1', $out, $code);
-        } finally {
-            unlink($script);
-        }
-        $this->assertSame(0, $code, implode("\n", $out));
-        $decoded = json_decode((string) end($out), true);
-        $this->assertIsArray($decoded, implode("\n", $out));
-
-        return \is_string($decoded['instructions'] ?? null) ? $decoded['instructions'] : null;
+        $this->assertNotSame($marker, HttpBoot::setting($this->root, 'agent.instructions'));
     }
 }

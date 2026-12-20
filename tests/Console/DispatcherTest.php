@@ -34,21 +34,10 @@ use PHPUnit\Framework\TestCase;
  */
 final class DispatcherTest extends TestCase
 {
+    /** @return array{texto: string, codigo: int} */
     private function correr(string ...$args): array
     {
-        return $this->capture(new Application(\dirname(__DIR__, 2)), ...$args);
-    }
-
-    private function capture(Application $app, string ...$args): array
-    {
-        ob_start();
-        try {
-            $code = $app->run(['coa', ...$args]);
-
-            return ['texto' => (string) ob_get_contents(), 'codigo' => $code];
-        } finally {
-            ob_end_clean();
-        }
+        return SessionApplication::capture(new Application(\dirname(__DIR__, 2)), ...$args);
     }
 
     /** Sin argumentos, la ayuda — derivada de los átomos, no escrita. */
@@ -247,7 +236,7 @@ final class DispatcherTest extends TestCase
 
     private function checkChatFrame(Application $app): void
     {
-        $r = $this->capture($app, 'chat');
+        $r = SessionApplication::capture($app, 'chat');
 
         self::assertSame(0, $r['codigo']);
         // La portada, que es con lo que abre desde que cada chat es una sesión nueva.
@@ -277,7 +266,7 @@ final class DispatcherTest extends TestCase
         $r = $metodo->invoke($app, 'anything at all');
 
         self::assertFalse($r['ok']);
-        self::assertStringContainsString('«agent» declares a persistent change', (string) $r['error']);
+        self::assertStringContainsString('«agent» declares a persistent change', (string) ($r['error'] ?? ''));
         self::assertStringStartsWith("php bin/coa agent --prompt='anything at all' --session=", (string) ($r['sign'] ?? ''));
     }
 }

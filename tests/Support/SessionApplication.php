@@ -19,6 +19,19 @@ use Milpa\AppRuntime\Console\Application;
 /** Boot the real console with a private root. All paths derived from config belong to that root. */
 final class SessionApplication
 {
+    /** @return array{texto: string, codigo: int} */
+    public static function capture(Application $app, string ...$args): array
+    {
+        ob_start();
+        try {
+            $code = $app->run(['coa', ...array_values($args)]);
+
+            return ['texto' => (string) ob_get_contents(), 'codigo' => $code];
+        } finally {
+            ob_end_clean();
+        }
+    }
+
     /** @param \Closure(Application): void $exercise */
     public static function run(\Closure $exercise): void
     {

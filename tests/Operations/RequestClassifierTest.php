@@ -40,24 +40,23 @@ final class RequestClassifierTest extends TestCase
             'agent' => ['conditionalCatalog' => $catalogoCondicionado],
         ]));
 
+        self::assertTrue(class_exists(LlmService::class));
         $modelo = $this->createMock(LlmService::class);
-        if ($respuesta instanceof \Throwable) {
+        if (!$catalogoCondicionado) {
+            $modelo->expects($this->never())->method('generateResponse');
+        } elseif ($respuesta instanceof \Throwable) {
             $modelo->method('generateResponse')->willThrowException($respuesta);
         } else {
             $modelo->method('generateResponse')->willReturn($respuesta);
         }
 
-        return new class ($contenedor, $modelo) extends AgentOperations {
-            public function __construct(\Milpa\Interfaces\Di\DIContainerInterface $c, private readonly LlmService $modelo)
-            {
-                parent::__construct($c);
-            }
+        $agent = $this->getMockBuilder(AgentOperations::class)
+            ->setConstructorArgs([$contenedor])
+            ->onlyMethods(['llm'])
+            ->getMock();
+        $agent->method('llm')->willReturn($modelo);
 
-            protected function llm(): ?LlmService
-            {
-                return $this->modelo;
-            }
-        };
+        return $agent;
     }
 
     private function clasificar(AgentOperations $agente, string $prompt = '¿qué hay?'): string
@@ -118,25 +117,7 @@ final class RequestClassifierTest extends TestCase
     {
         OptIn::needs(LlmService::class);
 
-        $modelo = $this->createMock(LlmService::class);
-        $modelo->expects($this->never())->method('generateResponse');
-
-        $contenedor = new DIContainer();
-        $contenedor->registerService(Config::class, new Config(['agent' => ['conditionalCatalog' => false]]));
-
-        $agente = new class ($contenedor, $modelo) extends AgentOperations {
-            public function __construct(\Milpa\Interfaces\Di\DIContainerInterface $c, private readonly LlmService $modelo)
-            {
-                parent::__construct($c);
-            }
-
-            protected function llm(): ?LlmService
-            {
-                return $this->modelo;
-            }
-        };
-
-        self::assertSame('off', $this->clasificar($agente));
+        self::assertSame('off', $this->clasificar($this->agente([], false)));
     }
 
     /** Sólo `reads` recorta: los desenlaces sin veredicto dejan el catálogo completo, como siempre. */
@@ -147,7 +128,6 @@ final class RequestClassifierTest extends TestCase
         }
         // La conexión veredicto→filtro vive en run(): `$veredictoCatalogo === 'reads'`. Esta prueba
         // documenta la tabla; la de abajo fija que el filtro en sí ya no toca la contabilidad.
-        self::assertTrue(true);
     }
 
     /**
