@@ -147,10 +147,16 @@ jobs:
 
       - name: coa lists its operations (must exit 0 and not be empty)
         run: |
+          set -o pipefail
           php bin/coa | tee /tmp/coa-help.txt
-          grep -q 'plugins:list' /tmp/coa-help.txt
-          grep -q 'validate' /tmp/coa-help.txt
-          grep -q 'make' /tmp/coa-help.txt
+          # Match the operation column, so a word in a description cannot satisfy the check.
+          operations=$(awk '{print $1}' /tmp/coa-help.txt)
+          for operation in plugins:list plugins:verify recipe:apply; do
+            if ! grep -Fxq "$operation" <<< "$operations"; then
+              echo "::error::Missing operation $operation"
+              exit 1
+            fi
+          done
 
       - name: an operation runs against the real kernel
         run: |
