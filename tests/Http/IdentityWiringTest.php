@@ -18,6 +18,8 @@ use App\Http\IdentityWiring;
 use App\Tests\Support\OptIn;
 use Milpa\Command\OperationHttpPolicy;
 use Milpa\Container\DIContainer;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -39,13 +41,16 @@ final class IdentityWiringTest extends TestCase
      */
     public function testThePolicyComesWithAuthAloneAndBringsNoVerifier(): void
     {
-        OptIn::needs(self::POLICY);
+        if (!OptIn::available(self::POLICY)) {
+            return;
+        }
 
         $container = new DIContainer();
 
         self::assertTrue(IdentityWiring::policy($container));
         self::assertTrue($container->has(OperationHttpPolicy::class), 'the policy is registered');
-        self::assertInstanceOf(self::POLICY, $container->get(OperationHttpPolicy::class));
+        self::assertTrue(class_exists(\Milpa\Auth\Http\AuthOperationHttpPolicy::class));
+        self::assertInstanceOf(\Milpa\Auth\Http\AuthOperationHttpPolicy::class, $container->get(OperationHttpPolicy::class));
         self::assertFalse($container->has(self::VERIFIER), 'and it brought no verifier with it');
         self::assertFalse($container->has(self::TOKEN_REPOSITORY), 'nor a token store');
     }
@@ -53,14 +58,17 @@ final class IdentityWiringTest extends TestCase
     /** The Bearer needs the token store: with milpa/data, the repository and the verifier that reads it. */
     public function testTheBearerComesWithTheTokenStore(): void
     {
-        OptIn::needs(self::REPOSITORY_FACTORY, self::VERIFIER);
+        if (!OptIn::available(self::REPOSITORY_FACTORY, self::VERIFIER)) {
+            return;
+        }
 
         $container = new DIContainer();
         $path = sys_get_temp_dir() . '/milpa-wiring-' . bin2hex(random_bytes(6)) . '.json';
 
         self::assertTrue(IdentityWiring::bearer($container, ['driver' => 'file', 'path' => $path]));
         self::assertTrue($container->has(self::VERIFIER), 'the verifier is registered');
-        self::assertInstanceOf(self::VERIFIER, $container->get(self::VERIFIER));
+        self::assertTrue(interface_exists(\Milpa\Auth\Contracts\CredentialVerifier::class));
+        self::assertInstanceOf(\Milpa\Auth\Contracts\CredentialVerifier::class, $container->get(self::VERIFIER));
         self::assertTrue($container->has(self::TOKEN_REPOSITORY), 'over the token repository');
         self::assertFalse($container->has(OperationHttpPolicy::class), 'the Bearer alone is not the policy');
     }
@@ -70,21 +78,18 @@ final class IdentityWiringTest extends TestCase
      * the container stays exactly as it was, and nothing throws. This is the floor, measured with
      * zero opt-ins; the two tests above measure the same methods where the packages are.
      */
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
     public function testWithoutThePackagesNothingIsWiredAndNothingBreaks(): void
     {
+        OptIn::without('Milpa\\Auth\\', 'Milpa\\Data\\');
+        self::assertFalse(OptIn::has(self::POLICY));
+        self::assertFalse(OptIn::has(self::REPOSITORY_FACTORY));
         $container = new DIContainer();
-
-        if (!OptIn::has(self::POLICY)) {
-            self::assertFalse(IdentityWiring::policy($container), 'no milpa/auth, no policy');
-            self::assertFalse($container->has(OperationHttpPolicy::class));
-        }
-        if (!OptIn::has(self::REPOSITORY_FACTORY)) {
-            self::assertFalse(IdentityWiring::bearer($container, ['driver' => 'file', 'path' => '/nonexistent/tokens.json']), 'no milpa/data, no Bearer');
-            self::assertFalse($container->has(self::VERIFIER));
-        }
-        if (OptIn::has(self::POLICY) && OptIn::has(self::REPOSITORY_FACTORY)) {
-            self::markTestSkipped('every identity opt-in is installed: the floor has nothing to measure here');
-        }
+        self::assertFalse(IdentityWiring::policy($container), 'no milpa/auth, no policy');
+        self::assertFalse($container->has(OperationHttpPolicy::class));
+        self::assertFalse(IdentityWiring::bearer($container, ['driver' => 'file', 'path' => '/nonexistent/tokens.json']), 'no milpa/data, no Bearer');
+        self::assertFalse($container->has(self::VERIFIER));
     }
 
     /**

@@ -65,6 +65,7 @@ final class TheHouseRecordsWhichFrameworkItWasBornFromTest extends TestCase
     public function testTheTrackedSetIncludesComposerJsonAndTheToolsAnAppRuns(): void
     {
         self::stamp();
+        self::assertTrue(class_exists(\FrameworkStamp::class));
         $tracked = \FrameworkStamp::hashes(self::root());
 
         self::assertArrayHasKey('composer.json', $tracked, 'the file a house edits first and the skeleton changes most consequentially');
@@ -142,6 +143,7 @@ final class TheHouseRecordsWhichFrameworkItWasBornFromTest extends TestCase
     public function testStampingRecordsTheVersionAndAHashPerFile(): void
     {
         self::stamp();
+        self::assertTrue(class_exists(\FrameworkStamp::class));
         $tree = $this->freshTree();
 
         $skeleton = json_decode((string) file_get_contents($tree . '/.milpa/framework.json'), true);
@@ -172,6 +174,7 @@ final class TheHouseRecordsWhichFrameworkItWasBornFromTest extends TestCase
     public function testStampingTwiceDoesNotOverwriteTheBirthRecord(): void
     {
         self::stamp();
+        self::assertTrue(class_exists(\FrameworkStamp::class));
         $tree = $this->freshTree();
         \FrameworkStamp::main($tree);
 
@@ -191,6 +194,7 @@ final class TheHouseRecordsWhichFrameworkItWasBornFromTest extends TestCase
     public function testATreeWithNoRecordRefuses(): void
     {
         self::stamp();
+        self::assertTrue(class_exists(\FrameworkStamp::class));
         $tree = $this->freshTree();
         unlink($tree . '/.milpa/framework.json');
 

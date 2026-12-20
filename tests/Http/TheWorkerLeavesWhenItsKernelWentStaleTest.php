@@ -14,10 +14,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Http;
 
-use Milpa\AppRuntime\Config\SecretOverlay;
-use Milpa\AppRuntime\Support\KernelDefinition;
-use PHPUnit\Framework\TestCase;
-
 /**
  * `public/worker.php` does not serve with a kernel whose definition changed (greenhouse decisions/0505).
  *
@@ -26,37 +22,8 @@ use PHPUnit\Framework\TestCase;
  * worker kept serving 404 for a plugin installed through it and ran turns without the model written
  * through it. The change used here is the secret overlay appearing — the file `provider:declare` writes.
  */
-final class TheWorkerLeavesWhenItsKernelWentStaleTest extends TestCase
+final class TheWorkerLeavesWhenItsKernelWentStaleTest extends IsolatedHttpTestCase
 {
-    private string $root;
-
-    private string $secrets;
-
-    private ?string $previous = null;
-
-    private string $config = '';
-
-    protected function setUp(): void
-    {
-        $this->root = \dirname(__DIR__, 2);
-        $this->secrets = $this->root . SecretOverlay::RUTA;
-        $this->config = (string) file_get_contents($this->root . '/config/app.php');
-        if (is_file($this->secrets)) {
-            $this->previous = (string) file_get_contents($this->secrets);
-            unlink($this->secrets);
-        }
-    }
-
-    protected function tearDown(): void
-    {
-        file_put_contents($this->root . '/config/app.php', $this->config);
-        if ($this->previous !== null) {
-            file_put_contents($this->secrets, $this->previous);
-        } elseif (is_file($this->secrets)) {
-            unlink($this->secrets);
-        }
-    }
-
     /** Nothing changed: one kernel serves every request, and the worker stays in its loop. */
     public function testASteadyWorkerServesEveryRequestAndStays(): void
     {
@@ -74,9 +41,6 @@ final class TheWorkerLeavesWhenItsKernelWentStaleTest extends TestCase
      */
     public function testAChangeFromOutsideIsRetriedAndTheWorkerLeaves(): void
     {
-        if (!class_exists(KernelDefinition::class)) {
-            self::markTestSkipped('milpa/app-runtime without KernelDefinition: the worker boots per request (see the next test).');
-        }
         $run = $this->worker(['steady', 'change-before', 'steady']);
 
         self::assertSame([200, 307], array_column($run['served'], 'status'), $run['log']);
@@ -93,9 +57,6 @@ final class TheWorkerLeavesWhenItsKernelWentStaleTest extends TestCase
      */
     public function testAnIdleWorkerKnowsTheBootsFilesChanged(): void
     {
-        if (!class_exists(KernelDefinition::class)) {
-            self::markTestSkipped('milpa/app-runtime without KernelDefinition: the worker boots per request (see the fallback test).');
-        }
         $run = $this->worker(['edit-config-before', 'steady']);
 
         self::assertSame([307], array_column($run['served'], 'status'), $run['log']);
@@ -106,9 +67,6 @@ final class TheWorkerLeavesWhenItsKernelWentStaleTest extends TestCase
     /** This request changed the definition (installed, promoted, wrote config): it is served, and the worker leaves after it. */
     public function testAChangeMadeByTheRequestItServedEndsTheWorkerAfterIt(): void
     {
-        if (!class_exists(KernelDefinition::class)) {
-            self::markTestSkipped('milpa/app-runtime without KernelDefinition: the worker boots per request (see the next test).');
-        }
         $run = $this->worker(['steady', 'change-during', 'steady']);
 
         self::assertSame([200, 200], array_column($run['served'], 'status'), $run['log']);
@@ -126,9 +84,6 @@ final class TheWorkerLeavesWhenItsKernelWentStaleTest extends TestCase
      */
     public function testAWorkerStopsHonestlyWhileTheHouseDoesNotBoot(): void
     {
-        if (!method_exists(KernelDefinition::class, 'nextBootFails')) {
-            self::markTestSkipped('milpa/app-runtime without nextBootFails (0.197): the worker leaves as 0505 had it.');
-        }
         $run = $this->worker(['steady', 'break-before', 'steady', 'steady', 'fix-before', 'steady']);
 
         self::assertSame([200, 503, 503, 503, 307], array_column($run['served'], 'status'), $run['log']);
@@ -136,19 +91,13 @@ final class TheWorkerLeavesWhenItsKernelWentStaleTest extends TestCase
         self::assertSame(1, substr_count($run['log'], 'the house does not boot with it'), 'said once, not once per request: ' . $run['log']);
         self::assertStringContainsString('RuntimeException: broken by the test', $run['log']);
         // Not in app.debug (the skeleton's default): the 503 is generic — the reason is in the log, not in the page (0512).
-        // A runtime before 0512 (no HIDDEN_REASON) always says why; that is its answer, not this worker's.
-        if (\defined(KernelDefinition::class . '::HIDDEN_REASON')) {
-            self::assertSame("This house does not boot; it answers again as soon as it does.\n", $run['served'][1]['body']);
-        }
+        self::assertSame("This house does not boot; it answers again as soon as it does.\n", $run['served'][1]['body']);
     }
 
     /** In `app.debug`, the worker's 503 says why (Rod, 2026-09-29, accepting decisions/0512). */
     public function testInDebugTheWorkersRefusalSaysWhy(): void
     {
-        if (!\defined(KernelDefinition::class . '::HIDDEN_REASON')) {
-            self::markTestSkipped('milpa/app-runtime without HIDDEN_REASON (before 0512): the refusal always says why.');
-        }
-        file_put_contents($this->root . '/config/app.php', str_replace("'debug' => false", "'debug' => true", $this->config));
+        file_put_contents($this->root . '/config/app.php', str_replace("'debug' => false", "'debug' => true", (string) file_get_contents($this->root . '/config/app.php')));
 
         $run = $this->worker(['steady', 'break-before', 'steady', 'fix-before', 'steady']);
 
@@ -160,9 +109,6 @@ final class TheWorkerLeavesWhenItsKernelWentStaleTest extends TestCase
     /** The request that broke the boot was already served; the ones after it are refused, and the worker does not leave into a crash loop. */
     public function testARequestThatBreaksTheBootDoesNotEndTheWorker(): void
     {
-        if (!method_exists(KernelDefinition::class, 'nextBootFails')) {
-            self::markTestSkipped('milpa/app-runtime without nextBootFails (0.197): the worker leaves as 0505 had it.');
-        }
         $run = $this->worker(['steady', 'break-during', 'steady']);
 
         self::assertSame([200, 200, 503], array_column($run['served'], 'status'), $run['log']);
@@ -173,9 +119,10 @@ final class TheWorkerLeavesWhenItsKernelWentStaleTest extends TestCase
     /** Without a runtime that knows its definition, the worker boots per request: slower, never stale. */
     public function testWithoutKernelDefinitionTheWorkerBootsPerRequest(): void
     {
-        if (class_exists(KernelDefinition::class)) {
-            self::markTestSkipped('milpa/app-runtime has KernelDefinition; the fallback is not reachable here.');
-        }
+        file_put_contents($this->root . '/vendor/autoload.php', <<<'PHP'
+
+            \App\Tests\Support\OptIn::without('Milpa\AppRuntime\Support\KernelDefinition');
+            PHP, \FILE_APPEND);
         $run = $this->worker(['steady', 'change-before', 'steady']);
 
         self::assertSame([200, 200, 200], array_column($run['served'], 'status'), $run['log']);
@@ -196,7 +143,7 @@ final class TheWorkerLeavesWhenItsKernelWentStaleTest extends TestCase
      */
     private function worker(array $plan): array
     {
-        $script = sys_get_temp_dir() . '/milpa-fw-worker-' . bin2hex(random_bytes(4)) . '.php';
+        $script = $this->root . '/loop.php';
         file_put_contents($script, <<<'PHP_'
             <?php
             // The stub FrankenPHP: plays the plan, records one line per request, stops when the plan ends.
@@ -254,13 +201,8 @@ final class TheWorkerLeavesWhenItsKernelWentStaleTest extends TestCase
         $calls = $script . '.calls';
         $env = 'WORKER_ROOT=' . escapeshellarg($this->root) . ' WORKER_CALLS=' . escapeshellarg($calls)
             . ' WORKER_PLAN=' . escapeshellarg((string) json_encode($plan));
-        try {
-            exec($env . ' ' . escapeshellarg(\PHP_BINARY) . ' -d error_log= ' . escapeshellarg($script) . ' 2>&1', $out, $code);
-            $count = (int) @file_get_contents($calls);
-        } finally {
-            @unlink($script);
-            @unlink($calls);
-        }
+        exec($env . ' ' . escapeshellarg(\PHP_BINARY) . ' -d error_log= ' . escapeshellarg($script) . ' 2>&1', $out, $code);
+        $count = (int) @file_get_contents($calls);
         $log = implode("\n", $out);
         self::assertSame(0, $code, $log);
 

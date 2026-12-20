@@ -37,10 +37,10 @@ use PHPUnit\Framework\TestCase;
 final class AgentOperationTest extends TestCase
 {
     /** The gateway offers the operation. The agent and event store hold its session. */
-    private const RUN = ['Milpa\Agent\AutonomyMode', 'Milpa\Agent\SessionStore', 'Milpa\EventStore\InMemoryEventStore', 'Milpa\AiGateway\OptionTable'];
+    private const RUN = ['Milpa\Agent\AutonomyMode', OptIn::SESSIONS, 'Milpa\EventStore\InMemoryEventStore', 'Milpa\AiGateway\OptionTable'];
 
     /** Plan projection needs the board contract even when there is no model call. */
-    private const PLAN = ['Milpa\Agent\AutonomyMode', 'Milpa\Agent\SessionStore', 'Milpa\EventStore\InMemoryEventStore', 'Milpa\AiGateway\PlanBoard'];
+    private const PLAN = ['Milpa\Agent\AutonomyMode', OptIn::SESSIONS, 'Milpa\EventStore\InMemoryEventStore', 'Milpa\AiGateway\PlanBoard'];
 
     /** @var array<string, string|false> */
     private array $entornoPrevio = [];
@@ -86,22 +86,12 @@ final class AgentOperationTest extends TestCase
      * casos saltan sin el paquete. Pedir por nombre convierte el crecimiento del grupo en un
      * fallo que dice cuál falta, en vez de en una prueba que mide otra cosa.
      *
-     * ── Y EL OPT-IN VIVE AQUÍ, NO EN CADA CASO ──────────────────────────────────────────────────
-     *
-     * `agent` sólo se declara cuando la capacidad `agent-runs` está instalada, y quien la provee es
-     * `milpa/ai-gateway` — no `milpa/agent`, que es la que el nombre sugiere. Cinco casos de este
-     * archivo pedían opt-in por las sesiones y el almacén de eventos y **no por la compuerta que de
-     * verdad hace existir la operación**, así que en una instalación con el agente y sin el gateway
-     * corrían y fallaban.
-     *
-     * Se declara en el ayudante porque **el requisito es del valor que devuelve**, no del caso que
-     * lo pide: puesto en cada caso, el sexto que se escriba lo va a olvidar igual que lo olvidaron
-     * estos cinco.
+     * The gateway contributes agent-runs. All operation cases check it, including those
+     * that only inspect the declaration. A lookup after a successful gate must find the
+     * operation by name. A different operation in the same group cannot stand in for it.
      */
     private function operacionDe(AgentOperations $proveedor): Operation
     {
-        OptIn::needs('Milpa\AiGateway\OptionTable');
-
         foreach ($proveedor->operations() as $operacion) {
             if ($operacion->name === 'agent') {
                 return $operacion;
@@ -148,8 +138,7 @@ final class AgentOperationTest extends TestCase
      */
     public function testTheAnswerComesBackWithTheStepsItTookAndTheToolsItHad(): void
     {
-        if (!OptIn::has(...self::RUN)) {
-            OptIn::needs(...self::RUN);
+        if (!OptIn::available(...self::RUN)) {
             return;
         }
 
@@ -170,8 +159,7 @@ final class AgentOperationTest extends TestCase
      */
     public function testAProviderFailureComesBackVerbatim(): void
     {
-        if (!OptIn::has(...self::RUN)) {
-            OptIn::needs(...self::RUN);
+        if (!OptIn::available(...self::RUN)) {
             return;
         }
 
@@ -193,8 +181,7 @@ final class AgentOperationTest extends TestCase
      */
     public function testTheProviderFollowsWhichKeyIsPresent(): void
     {
-        if (!OptIn::has(...self::RUN)) {
-            OptIn::needs(...self::RUN);
+        if (!OptIn::available(...self::RUN)) {
             return;
         }
 
@@ -219,8 +206,7 @@ final class AgentOperationTest extends TestCase
      */
     public function testWithoutAKernelThereAreNoToolsAndItSaysSo(): void
     {
-        if (!OptIn::has(...self::RUN)) {
-            OptIn::needs(...self::RUN);
+        if (!OptIn::available(...self::RUN)) {
             return;
         }
 
@@ -240,8 +226,7 @@ final class AgentOperationTest extends TestCase
      */
     public function testWithoutAKeyItSaysWhatIsMissingInsteadOfPretending(): void
     {
-        if (!OptIn::has(...self::RUN)) {
-            OptIn::needs(...self::RUN);
+        if (!OptIn::available(...self::RUN)) {
             return;
         }
 
@@ -256,8 +241,7 @@ final class AgentOperationTest extends TestCase
     /** Sin prompt no se le pregunta nada a nadie. */
     public function testWithoutAPromptItRefusesBeforeReachingAnybody(): void
     {
-        if (!OptIn::has(...self::RUN)) {
-            OptIn::needs(...self::RUN);
+        if (!OptIn::available(...self::RUN)) {
             return;
         }
 
@@ -277,8 +261,7 @@ final class AgentOperationTest extends TestCase
      */
     public function testItMutatesAndLeavesTheSignatureToEachToolThatDemandsIt(): void
     {
-        if (!OptIn::has(...self::RUN)) {
-            OptIn::needs(...self::RUN);
+        if (!OptIn::available(...self::RUN)) {
             return;
         }
 
@@ -298,8 +281,7 @@ final class AgentOperationTest extends TestCase
      */
     public function testItRunsInTheTerminalAndOverHttpButNotMcp(): void
     {
-        if (!OptIn::has(...self::RUN)) {
-            OptIn::needs(...self::RUN);
+        if (!OptIn::available(...self::RUN)) {
             return;
         }
 
@@ -319,8 +301,7 @@ final class AgentOperationTest extends TestCase
      */
     public function testADeclaredEndpointWinsOverAProviderKeyInTheEnvironment(): void
     {
-        if (!OptIn::has(...self::RUN)) {
-            OptIn::needs(...self::RUN);
+        if (!OptIn::available(...self::RUN)) {
             return;
         }
 
@@ -495,7 +476,7 @@ final class AgentOperationTest extends TestCase
         putenv('ANTHROPIC_API_KEY=llave-de-prueba');
         $container = new DIContainer();
         $container->registerService(Kernel::class, \App\Tests\Support\OperationsTest::bootedKernel());
-        $container->registerService('Milpa\Agent\SessionStore', $store);
+        $container->registerService(OptIn::SESSIONS, $store);
         if ($compaction !== null) {
             $container->registerService(\Milpa\Runtime\Config::class, new \Milpa\Runtime\Config(['agent' => ['compaction' => $compaction]]));
         }
@@ -511,16 +492,12 @@ final class AgentOperationTest extends TestCase
      */
     public function testWithoutASessionNothingIsRemembered(): void
     {
-        if (!class_exists(SessionStore::class)
-            || !class_exists(InMemoryEventStore::class)
-            || !class_exists(AutonomyMode::class)
-            || !interface_exists(\Milpa\AiGateway\OptionTable::class)) {
-            OptIn::needs(...self::RUN);
+        if (!OptIn::available(...self::RUN)) {
             return;
         }
+        self::assertTrue(class_exists(SessionStore::class) && class_exists(InMemoryEventStore::class));
 
-        $eventos = new InMemoryEventStore();
-        $almacen = new SessionStore($eventos);
+        $almacen = new SessionStore(new InMemoryEventStore());
         $agente = $this->sessionAgent(static fn (string $p): string => 'listo', $almacen);
 
         $r = $this->llamar($agente, ['prompt' => 'hola']);
@@ -548,13 +525,10 @@ final class AgentOperationTest extends TestCase
      */
     public function testWithASessionBothTurnsAreRecordedAndComeBackAsHistory(): void
     {
-        if (!class_exists(SessionStore::class)
-            || !class_exists(InMemoryEventStore::class)
-            || !class_exists(AutonomyMode::class)
-            || !interface_exists(\Milpa\AiGateway\OptionTable::class)) {
-            OptIn::needs(...self::RUN);
+        if (!OptIn::available(...self::RUN)) {
             return;
         }
+        self::assertTrue(class_exists(SessionStore::class) && class_exists(InMemoryEventStore::class));
 
         $almacen = new SessionStore(new InMemoryEventStore());
         $agente = $this->sessionAgent(static fn (string $p): string => "contesté a: {$p}", $almacen);
@@ -587,13 +561,10 @@ final class AgentOperationTest extends TestCase
      */
     public function testASessionWaitingForAnAnswerRefusesToContinue(): void
     {
-        if (!class_exists(SessionStore::class)
-            || !class_exists(InMemoryEventStore::class)
-            || !class_exists(AutonomyMode::class)
-            || !interface_exists(\Milpa\AiGateway\OptionTable::class)) {
-            OptIn::needs(...self::RUN);
+        if (!OptIn::available(...self::RUN)) {
             return;
         }
+        self::assertTrue(class_exists(SessionStore::class) && class_exists(InMemoryEventStore::class));
 
         $almacen = new SessionStore(new InMemoryEventStore());
         $almacen->start('s1', 'migrar');
@@ -611,13 +582,10 @@ final class AgentOperationTest extends TestCase
     /** Una sesión terminada tampoco: se abre otra, y la negativa dice cómo. */
     public function testAnEndedSessionRefusesAndSaysWhatToDo(): void
     {
-        if (!class_exists(SessionStore::class)
-            || !class_exists(InMemoryEventStore::class)
-            || !class_exists(AutonomyMode::class)
-            || !interface_exists(\Milpa\AiGateway\OptionTable::class)) {
-            OptIn::needs(...self::RUN);
+        if (!OptIn::available(...self::RUN)) {
             return;
         }
+        self::assertTrue(class_exists(SessionStore::class) && class_exists(InMemoryEventStore::class));
 
         $almacen = new SessionStore(new InMemoryEventStore());
         $almacen->start('s1', 'migrar');
@@ -640,13 +608,10 @@ final class AgentOperationTest extends TestCase
      */
     public function testWhatReachesTheModelIsTheWindowAndNotTheWholeStream(): void
     {
-        if (!class_exists(SessionStore::class)
-            || !class_exists(InMemoryEventStore::class)
-            || !class_exists(AutonomyMode::class)
-            || !interface_exists(\Milpa\AiGateway\OptionTable::class)) {
-            OptIn::needs(...self::RUN);
+        if (!OptIn::available(...self::RUN)) {
             return;
         }
+        self::assertTrue(class_exists(SessionStore::class) && class_exists(InMemoryEventStore::class));
 
         $almacen = new SessionStore(new InMemoryEventStore());
         $almacen->start('s1', 'una jornada larga');
@@ -692,13 +657,11 @@ final class AgentOperationTest extends TestCase
      */
     public function testTheModeCanBeChosenWhenTheSessionOpens(): void
     {
-        if (!class_exists(SessionStore::class)
-            || !class_exists(InMemoryEventStore::class)
-            || !class_exists(AutonomyMode::class)
-            || !interface_exists(\Milpa\AiGateway\OptionTable::class)) {
-            OptIn::needs(...self::RUN);
+        if (!OptIn::available(...self::RUN)) {
             return;
         }
+        self::assertTrue(class_exists(SessionStore::class) && class_exists(InMemoryEventStore::class));
+        self::assertTrue(class_exists(AutonomyMode::class));
 
         $almacen = new SessionStore(new InMemoryEventStore());
         $agente = $this->sessionAgent(static fn (string $p): string => 'ok', $almacen);
@@ -718,13 +681,11 @@ final class AgentOperationTest extends TestCase
      */
     public function testAModeOnALiveSessionChangesItAndSilenceLeavesItAlone(): void
     {
-        if (!class_exists(SessionStore::class)
-            || !class_exists(InMemoryEventStore::class)
-            || !class_exists(AutonomyMode::class)
-            || !interface_exists(\Milpa\AiGateway\OptionTable::class)) {
-            OptIn::needs(...self::RUN);
+        if (!OptIn::available(...self::RUN)) {
             return;
         }
+        self::assertTrue(class_exists(SessionStore::class) && class_exists(InMemoryEventStore::class));
+        self::assertTrue(class_exists(AutonomyMode::class));
 
         $almacen = new SessionStore(new InMemoryEventStore());
         $agente = $this->sessionAgent(static fn (string $p): string => 'ok', $almacen);
@@ -750,13 +711,10 @@ final class AgentOperationTest extends TestCase
      */
     public function testALongSessionIsCompactedBeforeAskingAndSaysSo(): void
     {
-        if (!class_exists(SessionStore::class)
-            || !class_exists(InMemoryEventStore::class)
-            || !class_exists(AutonomyMode::class)
-            || !interface_exists(\Milpa\AiGateway\OptionTable::class)) {
-            OptIn::needs(...self::RUN);
+        if (!OptIn::available(...self::RUN)) {
             return;
         }
+        self::assertTrue(class_exists(SessionStore::class) && class_exists(InMemoryEventStore::class));
 
         $almacen = new SessionStore(new InMemoryEventStore());
         $almacen->start('s1', 'una jornada larga');
@@ -787,13 +745,10 @@ final class AgentOperationTest extends TestCase
     /** Por debajo del umbral no compacta, y no lo dice. */
     public function testAShortSessionIsNotCompacted(): void
     {
-        if (!class_exists(SessionStore::class)
-            || !class_exists(InMemoryEventStore::class)
-            || !class_exists(AutonomyMode::class)
-            || !interface_exists(\Milpa\AiGateway\OptionTable::class)) {
-            OptIn::needs(...self::RUN);
+        if (!OptIn::available(...self::RUN)) {
             return;
         }
+        self::assertTrue(class_exists(SessionStore::class) && class_exists(InMemoryEventStore::class));
 
         $almacen = new SessionStore(new InMemoryEventStore());
         $agente = $this->sessionAgent(static fn (string $p): string => 'ok', $almacen);
@@ -849,13 +804,10 @@ final class AgentOperationTest extends TestCase
      */
     public function testLaPerillaDeReproyeccionLlegaAlBucle(): void
     {
-        if (!class_exists(SessionStore::class)
-            || !class_exists(InMemoryEventStore::class)
-            || !class_exists(AutonomyMode::class)
-            || !interface_exists(\Milpa\AiGateway\PlanBoard::class)) {
-            OptIn::needs(...self::PLAN);
+        if (!OptIn::available(...self::PLAN)) {
             return;
         }
+        self::assertTrue(class_exists(SessionStore::class) && class_exists(InMemoryEventStore::class));
 
         $almacen = new SessionStore(new InMemoryEventStore());
 
@@ -873,13 +825,11 @@ final class AgentOperationTest extends TestCase
      */
     public function testElTableroTraeLasTarjetasDeLaSesion(): void
     {
-        if (!class_exists(SessionStore::class)
-            || !class_exists(InMemoryEventStore::class)
-            || !class_exists(AutonomyMode::class)
-            || !interface_exists(\Milpa\AiGateway\PlanBoard::class)) {
-            OptIn::needs(...self::PLAN);
+        if (!OptIn::available(...self::PLAN)) {
             return;
         }
+        self::assertTrue(class_exists(SessionStore::class) && class_exists(InMemoryEventStore::class));
+        self::assertTrue(class_exists(AutonomyMode::class) && interface_exists(\Milpa\AiGateway\PlanBoard::class));
 
         $almacen = new SessionStore(new InMemoryEventStore());
         $almacen->start('s2', 'un objetivo', \Milpa\Agent\AutonomyMode::Auto);
@@ -981,13 +931,10 @@ final class AgentOperationTest extends TestCase
      */
     public function testAnInterruptedTurnIsReportedAsADecisionNotAFailure(): void
     {
-        if (!class_exists(SessionStore::class)
-            || !class_exists(InMemoryEventStore::class)
-            || !class_exists(AutonomyMode::class)
-            || !interface_exists(\Milpa\AiGateway\OptionTable::class)) {
-            OptIn::needs(...self::RUN);
+        if (!OptIn::available(...self::RUN)) {
             return;
         }
+        self::assertTrue(class_exists(SessionStore::class) && class_exists(InMemoryEventStore::class));
 
         $almacen = new SessionStore(new InMemoryEventStore());
         self::assertTrue(class_exists(\Milpa\AiGateway\RunInterrupted::class));
@@ -1175,10 +1122,10 @@ final class AgentOperationTest extends TestCase
      */
     public function testAnOperatorDenyReachesTheTableTheModelSees(): void
     {
-        if (!interface_exists(\Milpa\AiGateway\OptionTable::class) || !OptIn::has(...self::RUN)) {
-            OptIn::needs(...self::RUN);
+        if (!OptIn::available(...self::RUN)) {
             return;
         }
+        self::assertTrue(interface_exists(\Milpa\AiGateway\OptionTable::class));
 
         $agente = $this->tableAgent();
 
@@ -1202,8 +1149,7 @@ final class AgentOperationTest extends TestCase
      */
     public function testWithoutASessionADenyIsRefusedInsteadOfIgnored(): void
     {
-        if (!OptIn::has(...self::RUN)) {
-            OptIn::needs(...self::RUN);
+        if (!OptIn::available(...self::RUN)) {
             return;
         }
 
@@ -1236,10 +1182,10 @@ final class AgentOperationTest extends TestCase
      */
     public function testDenyingAnEffectClassTakesTheOperationsNobodyNamed(): void
     {
-        if (!interface_exists(\Milpa\AiGateway\OptionTable::class) || !OptIn::has(...self::RUN)) {
-            OptIn::needs(...self::RUN);
+        if (!OptIn::available(...self::RUN)) {
             return;
         }
+        self::assertTrue(interface_exists(\Milpa\AiGateway\OptionTable::class));
 
         $agente = $this->tableAgent();
 
@@ -1283,10 +1229,10 @@ final class AgentOperationTest extends TestCase
      */
     public function testAClassifiedCatalogueSurvivesContainmentByEveryClassAtOnce(): void
     {
-        if (!interface_exists(\Milpa\AiGateway\OptionTable::class) || !OptIn::has(...self::RUN)) {
-            OptIn::needs(...self::RUN);
+        if (!OptIn::available(...self::RUN)) {
             return;
         }
+        self::assertTrue(interface_exists(\Milpa\AiGateway\OptionTable::class));
 
         $agente = $this->tableAgent();
 

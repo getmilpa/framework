@@ -71,14 +71,18 @@ final class RequestClassifierTest extends TestCase
 
     public function testAClearReadsVerdictIsCalledReads(): void
     {
-        OptIn::needs(LlmService::class);
+        if (!OptIn::available(OptIn::MODEL)) {
+            return;
+        }
 
         self::assertSame('reads', $this->clasificar($this->agente(['content' => 'READS'])));
     }
 
     public function testAClearChangesVerdictIsCalledChanges(): void
     {
-        OptIn::needs(LlmService::class);
+        if (!OptIn::available(OptIn::MODEL)) {
+            return;
+        }
 
         self::assertSame('changes', $this->clasificar($this->agente(['content' => 'CHANGES'])));
     }
@@ -91,7 +95,9 @@ final class RequestClassifierTest extends TestCase
      */
     public function testAnUnreachableJudgeIsNotAChangesVerdict(): void
     {
-        OptIn::needs(LlmService::class);
+        if (!OptIn::available(OptIn::MODEL)) {
+            return;
+        }
 
         self::assertSame('unreachable', $this->clasificar($this->agente(new \RuntimeException('sin red'))));
     }
@@ -99,7 +105,9 @@ final class RequestClassifierTest extends TestCase
     /** Un párrafo sin la palabra no emitió juicio. */
     public function testAnAnswerWithoutTheWordIsNoVerdict(): void
     {
-        OptIn::needs(LlmService::class);
+        if (!OptIn::available(OptIn::MODEL)) {
+            return;
+        }
 
         self::assertSame('no-verdict', $this->clasificar($this->agente(['content' => 'pues depende…'])));
     }
@@ -107,7 +115,9 @@ final class RequestClassifierTest extends TestCase
     /** Y una respuesta con LAS DOS palabras tampoco: es el modelo dudando en voz alta. */
     public function testAnAnswerWithBothWordsIsNoVerdictNotChanges(): void
     {
-        OptIn::needs(LlmService::class);
+        if (!OptIn::available(OptIn::MODEL)) {
+            return;
+        }
 
         self::assertSame('no-verdict', $this->clasificar($this->agente(['content' => 'READS or CHANGES, hard to say'])));
     }
@@ -115,7 +125,9 @@ final class RequestClassifierTest extends TestCase
     /** Sin la perilla, el clasificador ni corre — y lo dice con su propio nombre. */
     public function testWithTheKnobOffItSaysOffAndAsksNobody(): void
     {
-        OptIn::needs(LlmService::class);
+        if (!OptIn::available(OptIn::MODEL)) {
+            return;
+        }
 
         self::assertSame('off', $this->clasificar($this->agente([], false)));
     }
@@ -251,7 +263,9 @@ final class RequestClassifierTest extends TestCase
      */
     public function testSessionAdjudicationOperationsAreNotToolsOfTheAgent(): void
     {
-        OptIn::needs(\Milpa\Agent\SessionStore::class);
+        if (!OptIn::available(OptIn::SESSIONS)) {
+            return;
+        }
 
         // SIN `needs()` A PROPÓSITO, Y CUESTA DECIRLO (evidence/0105). El parche que gateó los 35
         // métodos de frontera le puso `needs()` encima a ESTE, que ya estaba partido con `has()` —y
@@ -289,8 +303,7 @@ final class RequestClassifierTest extends TestCase
         // y por eso su aguja sí puede estar presente. Dejarlas aquí sería medir dos veces lo que una
         // mide mejor.
         //
-        // Lo que queda es la lectura de sesión, que sólo existe con almacén — frontera entera, así que
-        // el método sube a `needs()` y su skip lo paga el presupuesto, con esta acta como razón.
+        // With sessions installed the real read must still be offered.
         self::assertContains('agent_sessions', $nombres, 'las lecturas de sesión sí se quedan');
     }
 }

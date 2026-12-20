@@ -70,9 +70,10 @@ final class TheSkeletonShipsTheFirstHourTest extends TestCase
             foreach ($recipe->work as $step) {
                 $this->assertArrayHasKey('op', $step);
                 $this->assertSame('make', $step['op'], "shipped recipe «{$name}» scaffolds; every other origin of work is a capability");
-                $this->assertArrayHasKey('args', $step);
+                $args = $step['args'] ?? null;
+                self::assertIsArray($args);
                 foreach (['what', 'plugin', 'name'] as $required) {
-                    $this->assertArrayHasKey($required, $step['args'], "`make` requires `{$required}` in recipe «{$name}»");
+                    $this->assertArrayHasKey($required, $args, "`make` requires `{$required}` in recipe «{$name}»");
                 }
             }
         }

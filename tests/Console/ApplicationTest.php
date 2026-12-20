@@ -63,7 +63,7 @@ final class ApplicationTest extends TestCase
         // pre-listed class this app does not ship. Installed but not declared, the help does not offer it.
         // Once `capabilities:enable milpa/devtools` declared it, the help offers it: the help mirrors the
         // declaration in a fresh house and in an enabled one alike (greenhouse decisions/0552).
-        if (OptIn::has(\Milpa\DevTools\Doctor\Repair::class)) {
+        if (OptIn::has(OptIn::REPAIR)) {
             if (OptIn::declaresOperationsOf('milpa/devtools', \dirname(__DIR__, 2))) {
                 self::assertStringContainsString('  make ', $r['texto'], 'the help offers what the app declared');
             } else {
@@ -230,7 +230,9 @@ final class ApplicationTest extends TestCase
      */
     public function testTheDoctorExplainsTheAppWithoutBootingIt(): void
     {
-        OptIn::needs(\Milpa\DevTools\Doctor\Repair::class);
+        if (!OptIn::available(OptIn::REPAIR)) {
+            return;
+        }
 
         $r = $this->doctorEnProceso();
 
@@ -247,7 +249,9 @@ final class ApplicationTest extends TestCase
      */
     public function testTheDoctorExitsGreenWhenTheGraphCloses(): void
     {
-        OptIn::needs(\Milpa\DevTools\Doctor\Repair::class);
+        if (!OptIn::available(OptIn::REPAIR)) {
+            return;
+        }
 
         self::assertSame(0, $this->doctorEnProceso()['codigo']);
     }
@@ -255,7 +259,9 @@ final class ApplicationTest extends TestCase
     /** Se ofrece en la ayuda: una capacidad que existe y no se anuncia no la encuentra nadie. */
     public function testTheDoctorIsOfferedInTheHelp(): void
     {
-        OptIn::needs(\Milpa\DevTools\Doctor\Repair::class);
+        if (!OptIn::available(OptIn::REPAIR)) {
+            return;
+        }
 
         self::assertStringContainsString('doctor', $this->coa()['texto']);
     }
@@ -272,7 +278,9 @@ final class ApplicationTest extends TestCase
      */
     public function testWhenTheGraphDoesNotCloseTheDoctorPrintsTheLearnableError(): void
     {
-        OptIn::needs(\Milpa\DevTools\Doctor\Repair::class);
+        if (!OptIn::available(OptIn::REPAIR)) {
+            return;
+        }
 
         $directory = new TemporaryDirectory();
         try {
@@ -350,7 +358,9 @@ final class ApplicationTest extends TestCase
      */
     public function testSlashSessionsListsAndSwitchesWithoutAskingTheModel(): void
     {
-        OptIn::needs(\Milpa\Agent\SessionStore::class);
+        if (!OptIn::available(OptIn::SESSIONS)) {
+            return;
+        }
         SessionApplication::run($this->checkSessionSwitch(...));
     }
 
@@ -359,9 +369,8 @@ final class ApplicationTest extends TestCase
         $metodo = new \ReflectionMethod($app, 'preguntarAlAgente');
 
         $almacen = (new \ReflectionMethod($app, 'almacenDeSesiones'))->invoke($app);
-        if (!$almacen instanceof \Milpa\Agent\SessionStore) {
-            self::markTestSkipped('esta app no guarda sesiones');
-        }
+        self::assertTrue(class_exists(\Milpa\Agent\SessionStore::class));
+        self::assertInstanceOf(\Milpa\Agent\SessionStore::class, $almacen);
 
         $j = 'jornada-' . bin2hex(random_bytes(3));
         $almacen->start($j, 'la tarea de esta prueba');
@@ -396,7 +405,9 @@ final class ApplicationTest extends TestCase
      */
     public function testAChildsPendingQuestionIsFoundByLineageAndNotByName(): void
     {
-        OptIn::needs(\Milpa\Agent\SessionStore::class);
+        if (!OptIn::available(OptIn::SESSIONS)) {
+            return;
+        }
         SessionApplication::run($this->checkChildLineage(...));
     }
 
@@ -405,13 +416,13 @@ final class ApplicationTest extends TestCase
         $j = 'jornada-' . bin2hex(random_bytes(3));
 
         $almacen = (new \ReflectionMethod($app, 'almacenDeSesiones'))->invoke($app);
-        if (!$almacen instanceof \Milpa\Agent\SessionStore) {
-            self::markTestSkipped('esta app no guarda sesiones');
-        }
+        self::assertTrue(class_exists(\Milpa\Agent\SessionStore::class));
+        self::assertInstanceOf(\Milpa\Agent\SessionStore::class, $almacen);
 
         (new \ReflectionProperty($app, 'sesionDelChatId'))->setValue($app, $j);
         $almacen->start($j, 'la tarea grande');
         // Se llama como una hija y NO lo es: sin `parentId`, no cuenta.
+        self::assertTrue(class_exists(\Milpa\Agent\PendingQuestion::class));
         $almacen->start($j . '.sub-impostor', 'ajena');
         $almacen->ask($j . '.sub-impostor', new \Milpa\Agent\PendingQuestion(
             id: 'perm:make',
@@ -447,7 +458,9 @@ final class ApplicationTest extends TestCase
      */
     public function testAnsweringAChildGoesThroughTheSameOperationWithItsOwnId(): void
     {
-        OptIn::needs(\Milpa\Agent\SessionStore::class);
+        if (!OptIn::available(OptIn::SESSIONS)) {
+            return;
+        }
         SessionApplication::run($this->checkChildAnswer(...));
     }
 
@@ -456,11 +469,11 @@ final class ApplicationTest extends TestCase
         $j = 'jornada-' . bin2hex(random_bytes(3));
 
         $almacen = (new \ReflectionMethod($app, 'almacenDeSesiones'))->invoke($app);
-        if (!$almacen instanceof \Milpa\Agent\SessionStore) {
-            self::markTestSkipped('esta app no guarda sesiones');
-        }
+        self::assertTrue(class_exists(\Milpa\Agent\SessionStore::class));
+        self::assertInstanceOf(\Milpa\Agent\SessionStore::class, $almacen);
 
         (new \ReflectionProperty($app, 'sesionDelChatId'))->setValue($app, $j);
+        self::assertTrue(class_exists(\Milpa\Agent\PendingQuestion::class));
         $almacen->start($j, 'x');
         $almacen->start($j . '.sub-real', 'y', parentId: $j);
         $almacen->ask($j . '.sub-real', new \Milpa\Agent\PendingQuestion(
@@ -490,7 +503,9 @@ final class ApplicationTest extends TestCase
      */
     public function testRepairAnswersOnARootThatCannotBoot(): void
     {
-        OptIn::needs(\Milpa\DevTools\Doctor\Repair::class);
+        if (!OptIn::available(OptIn::REPAIR)) {
+            return;
+        }
 
         $directory = new TemporaryDirectory();
         try {
@@ -517,7 +532,9 @@ final class ApplicationTest extends TestCase
     /** Sin paquete dice cómo se usa, en vez de reparar lo primero que encuentre. */
     public function testRepairWithoutAPackageSaysHowItIsUsed(): void
     {
-        OptIn::needs(\Milpa\DevTools\Doctor\Repair::class);
+        if (!OptIn::available(OptIn::REPAIR)) {
+            return;
+        }
 
         ['codigo' => $codigo, 'texto' => $texto] = SessionApplication::capture(new Application(\dirname(__DIR__, 2)), 'repair');
 

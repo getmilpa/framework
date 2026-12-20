@@ -57,10 +57,9 @@ return [
      *   'driver' => 'mysql',   'dsn'  => 'mysql:host=127.0.0.1;dbname=app',  'user' => '…', 'password' => '…'
      *   'driver' => 'memory'                                                  // nothing outlives the process — tests
      *
-     * Left commented ON PURPOSE. With no `storage` block the generated code falls back to a JSON file
-     * under `var/`, so a fresh app persists with zero configuration; uncommenting is how you say
-     * something different. A default written here instead would be a decision this file made for you
-     * while looking like a suggestion.
+     * When the entire storage block is absent, generated runtime plugins supply a JSON
+     * file under var/. RepositoryFactory::fromConfig() itself requires a driver. If you
+     * declare storage here or pass a configuration directly, include its driver.
      *
      * Doctrine is a separate story: it belongs to the LEGACY host convention (`coa make entity
      * --flavor=legacy`, which needs `composer require doctrine/orm`), not to this one. A runtime app

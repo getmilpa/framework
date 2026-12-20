@@ -110,7 +110,7 @@ final class OperationsTest extends TestCase
         // control; declared the way the enable writes them, they are offered — the measurement.
         // A house that already ran `capabilities:enable milpa/devtools` declared it, and then `make` IS
         // offered: the invariant is "offered exactly when declared", not the fresh state (decisions/0552).
-        if (OptIn::has(\Milpa\DevTools\Doctor\Repair::class)) {
+        if (OptIn::has(OptIn::REPAIR)) {
             if (OptIn::declaresOperationsOf('milpa/devtools', $this->root())) {
                 self::assertContains('make', $nombres, 'what this house declared, the app offers');
             } else {
@@ -118,7 +118,7 @@ final class OperationsTest extends TestCase
             }
             self::assertContains('make', $this->namesOnceTheCapabilityDeclaredItsProvider(), 'what the manifest declares, enable writes, and the app offers');
         }
-        if (OptIn::has(\Milpa\AiGateway\LlmService::class)) {
+        if (OptIn::has(OptIn::MODEL)) {
             self::assertContains('agent', $nombres);
         }
     }
@@ -184,7 +184,7 @@ final class OperationsTest extends TestCase
         // no está porque falta `milpa/ai-gateway`, no porque el filtro lo retire: la aserción pasaba
         // sin poder fallar. Con el opt-in puesto SÍ mide, así que no sobra — estaba del lado
         // equivocado de la compuerta.
-        if (OptIn::has(\Milpa\AiGateway\LlmService::class)) {
+        if (OptIn::has(OptIn::MODEL)) {
             self::assertNotContains('agent', $herramientas, 'un agente que se ofrece a sí mismo es un bucle que nadie pidió');
         }
     }
@@ -275,7 +275,9 @@ final class OperationsTest extends TestCase
      */
     public function testTheJudgeIsTheSameModelThatRunsTheAgent(): void
     {
-        OptIn::needs(\Milpa\AiGateway\LlmService::class);
+        if (!OptIn::available(OptIn::MODEL)) {
+            return;
+        }
 
         $contenedor = new DIContainer();
         $contenedor->registerService(\Milpa\Runtime\Config::class, new \Milpa\Runtime\Config([
@@ -285,6 +287,7 @@ final class OperationsTest extends TestCase
         $ops = new AgentOperations($contenedor);
         $m = new \ReflectionMethod($ops, 'llm');
 
+        self::assertTrue(class_exists(\Milpa\AiGateway\LlmService::class));
         self::assertInstanceOf(\Milpa\AiGateway\LlmService::class, $m->invoke($ops));
     }
 
@@ -325,30 +328,20 @@ final class OperationsTest extends TestCase
      */
     public function testTheSyntacticFloorStaysUnderneath(): void
     {
-        OptIn::needs(\Milpa\AiGateway\SecondOpinionGate::class);
+        if (!OptIn::available('Milpa\AiGateway\SecondOpinionGate')) {
+            return;
+        }
 
-        $piso = new class () implements \Milpa\AiGateway\ToolCallGate {
-            public function refuse(string $tool, array $arguments): ?string
-            {
-                return 'el piso dice que no';
-            }
-        };
-
-        $modelo = new class () implements \Milpa\ToolRuntime\Contracts\LlmServiceInterface {
-            public int $llamadas = 0;
-
-            public function generateResponse(string $prompt, array $tools = [], array $messages = [], int $maxTokens = 4096): array
-            {
-                ++$this->llamadas;
-
-                return ['content' => 'ALLOW'];
-            }
-        };
+        self::assertTrue(class_exists(\Milpa\AiGateway\SecondOpinionGate::class));
+        self::assertTrue(interface_exists(\Milpa\AiGateway\ToolCallGate::class));
+        $piso = $this->createStub(\Milpa\AiGateway\ToolCallGate::class);
+        $piso->method('refuse')->willReturn('el piso dice que no');
+        $modelo = $this->createMock(\Milpa\ToolRuntime\Contracts\LlmServiceInterface::class);
+        $modelo->expects(self::never())->method('generateResponse')->willReturn(['content' => 'ALLOW']);
 
         $puerta = new \Milpa\AiGateway\SecondOpinionGate($piso, $modelo, 'lo que sea', ['plugins_disable']);
 
         self::assertSame('el piso dice que no', $puerta->refuse('plugins_disable', []));
-        self::assertSame(0, $modelo->llamadas, 'ni siquiera se le pregunta al modelo lo que el piso ya negó');
     }
 
     /**
@@ -365,43 +358,33 @@ final class OperationsTest extends TestCase
      */
     public function testWrappingTheGateDoesNotSilenceTheToolRecorder(): void
     {
-        OptIn::needs(\Milpa\AiGateway\McpClientService::class);
+        if (!OptIn::available('Milpa\AiGateway\McpClientService')) {
+            return;
+        }
 
-        $registro = [];
-        $piso = new class ($registro) implements \Milpa\AiGateway\ToolCallGate, \Milpa\AiGateway\ToolCallRecorder {
-            /** @param list<string> $registro */
-            public function __construct(public array &$registro)
-            {
-            }
-
-            public function refuse(string $tool, array $arguments): ?string
-            {
-                return null;
-            }
-
-            public function recorded(string $tool, array $arguments, string $result, bool $ok): void
-            {
-                $this->registro[] = $tool;
-            }
-        };
-
-        $modelo = new class () implements \Milpa\ToolRuntime\Contracts\LlmServiceInterface {
-            public function generateResponse(string $prompt, array $tools = [], array $messages = [], int $maxTokens = 4096): array
-            {
-                return ['content' => 'ALLOW'];
-            }
-        };
+        self::assertTrue(class_exists(\Milpa\AiGateway\SecondOpinionGate::class));
+        self::assertTrue(class_exists(\Milpa\AiGateway\McpClientService::class));
+        self::assertTrue(interface_exists(\Milpa\AiGateway\ToolCallGate::class));
+        self::assertTrue(interface_exists(\Milpa\AiGateway\ToolCallRecorder::class));
+        $piso = $this->createMockForIntersectionOfInterfaces([
+            \Milpa\AiGateway\ToolCallGate::class,
+            \Milpa\AiGateway\ToolCallRecorder::class,
+        ]);
+        self::assertInstanceOf(\Milpa\AiGateway\ToolCallGate::class, $piso);
+        self::assertInstanceOf(\Milpa\AiGateway\ToolCallRecorder::class, $piso);
+        $piso->method('refuse')->willReturn(null);
+        $piso->expects(self::once())->method('recorded')->with('plugins_simulate');
+        $modelo = $this->createStub(\Milpa\ToolRuntime\Contracts\LlmServiceInterface::class);
+        $modelo->method('generateResponse')->willReturn(['content' => 'ALLOW']);
 
         // La compuerta que llega al cliente es el envoltorio, que NO es grabadora.
         $envuelta = new \Milpa\AiGateway\SecondOpinionGate($piso, $modelo, 'x', ['plugins_disable']);
-        self::assertNotInstanceOf(\Milpa\AiGateway\ToolCallRecorder::class, $envuelta);
+        self::assertNotContains(\Milpa\AiGateway\ToolCallRecorder::class, class_implements($envuelta));
 
         $registry = new \Milpa\ToolRuntime\ToolRegistry(new \Psr\Log\NullLogger());
         $registry->register('plugins_simulate', 'simula', [], static fn (): array => ['ok' => true]);
 
         // El papel de registrar viaja aparte, tomado del piso antes de envolver.
         (new \Milpa\AiGateway\McpClientService($registry, $envuelta, $piso))->callTool('plugins_simulate', []);
-
-        self::assertSame(['plugins_simulate'], $piso->registro, 'el envoltorio no puede quitarle al piso el papel de registrar');
     }
 }

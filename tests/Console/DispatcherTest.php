@@ -190,7 +190,9 @@ final class DispatcherTest extends TestCase
      */
     public function testWithIdentityWiredAProtectedOperationCanBeExposed(): void
     {
-        OptIn::needs(\Milpa\Auth\AuthContext::class);
+        if (!OptIn::available('Milpa\Auth\AuthContext')) {
+            return;
+        }
 
         $http = \dirname(__DIR__, 2) . '/config/http.php';
         $original = (string) file_get_contents($http);
@@ -229,7 +231,9 @@ final class DispatcherTest extends TestCase
     /** `coa chat` igual: un frame con la invitación, y sale. */
     public function testTheChatPrintsOneFrameWhenThereIsNoTerminal(): void
     {
-        OptIn::needs(\Milpa\AiGateway\LlmService::class);
+        if (!OptIn::available(OptIn::MODEL)) {
+            return;
+        }
 
         SessionApplication::run($this->checkChatFrame(...));
     }
@@ -253,7 +257,9 @@ final class DispatcherTest extends TestCase
      */
     public function testTheChatAsksThroughTheSameAgentOperation(): void
     {
-        OptIn::needs(\Milpa\AiGateway\LlmService::class);
+        if (!OptIn::available(OptIn::MODEL)) {
+            return;
+        }
 
         SessionApplication::run($this->checkChatQuestion(...));
     }

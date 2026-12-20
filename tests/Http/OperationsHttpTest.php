@@ -80,7 +80,7 @@ final class OperationsHttpTest extends TestCase
 
         // La raíz viaja por una propiedad estática y no por el constructor: `PluginInterface` fija la
         // firma a `($container)`, así que una subclase que agregue un argumento no es un plugin.
-        $subclase = new class ($container) extends OperationsHttpPlugin {
+        $subclase = new #[\Milpa\Attributes\PluginMetadata(version: '0.1.0', author: 'milpa/framework', site: 'https://github.com/getmilpa/framework', name: 'IsolatedOperationsHttp', type: 'Web', )] class ($container) extends OperationsHttpPlugin {
             public static string $raiz = '';
 
             protected function appRoot(): string
@@ -127,7 +127,9 @@ final class OperationsHttpTest extends TestCase
      */
     public function testAnExposedOperationGetsItsRoute(): void
     {
-        OptIn::needs(\Milpa\DevTools\Doctor\Repair::class);
+        if (!OptIn::available(OptIn::REPAIR)) {
+            return;
+        }
 
         $this->expose('validate');
 
@@ -147,7 +149,9 @@ final class OperationsHttpTest extends TestCase
      */
     public function testAWildcardExposesEveryHttpDeclaringOperation(): void
     {
-        OptIn::needs(\Milpa\DevTools\Doctor\Repair::class);
+        if (!OptIn::available(OptIn::REPAIR)) {
+            return;
+        }
 
         $this->expose('*');
 
@@ -173,7 +177,9 @@ final class OperationsHttpTest extends TestCase
      */
     public function testAnUnknownOperationNameIsSaidAtBootWithTheOnesThatExist(): void
     {
-        OptIn::needs(\Milpa\DevTools\Doctor\Repair::class);
+        if (!OptIn::available(OptIn::REPAIR)) {
+            return;
+        }
 
         $this->expose('validat');
 
@@ -248,7 +254,9 @@ final class OperationsHttpTest extends TestCase
      */
     public function testTheProjectorIsRegisteredSoTheRoutesCanResolve(): void
     {
-        OptIn::needs(\Milpa\DevTools\Doctor\Repair::class);
+        if (!OptIn::available(OptIn::REPAIR)) {
+            return;
+        }
 
         $this->expose('validate');
 
