@@ -46,11 +46,13 @@ final class PluginLifecycleTest extends TestCase
     #[\PHPUnit\Framework\Attributes\DataProvider('plugins')]
     public function testTheFourLifecycleMomentsRunWithoutEffectAndWithoutThrowing(string $nombre, PluginInterface $plugin): void
     {
+        $before = clone $plugin;
+        $this->expectOutputString('');
         $plugin->install();
         $plugin->enable();
         $plugin->disable();
         $plugin->uninstall();
 
-        self::assertTrue(true, "{$nombre} sobrevive su ciclo de vida completo");
+        self::assertEquals($before, $plugin, "{$nombre} changed during the lifecycle");
     }
 }

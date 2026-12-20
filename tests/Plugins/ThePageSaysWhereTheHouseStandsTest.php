@@ -32,7 +32,11 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(HomeController::class)]
 final class ThePageSaysWhereTheHouseStandsTest extends TestCase
 {
-    /** One `house:start` answer of a real, equipped, founded house — the shape the operation returns. */
+    /**
+     * One `house:start` answer of an equipped house.
+     *
+     * @return array<string, mixed>
+     */
     private static function answer(): array
     {
         return [

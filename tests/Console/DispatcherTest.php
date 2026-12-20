@@ -17,6 +17,8 @@ namespace App\Tests\Console;
 use App\Tests\Support\OptIn;
 use App\Tests\Support\SessionApplication;
 use Milpa\AppRuntime\Console\Application;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -34,21 +36,10 @@ use PHPUnit\Framework\TestCase;
  */
 final class DispatcherTest extends TestCase
 {
+    /** @return array{texto: string, codigo: int} */
     private function correr(string ...$args): array
     {
-        return $this->capture(new Application(\dirname(__DIR__, 2)), ...$args);
-    }
-
-    private function capture(Application $app, string ...$args): array
-    {
-        ob_start();
-        try {
-            $code = $app->run(['coa', ...$args]);
-
-            return ['texto' => (string) ob_get_contents(), 'codigo' => $code];
-        } finally {
-            ob_end_clean();
-        }
+        return SessionApplication::capture(new Application(\dirname(__DIR__, 2)), ...$args);
     }
 
     /** Sin argumentos, la ayuda — derivada de los átomos, no escrita. */
@@ -199,22 +190,30 @@ final class DispatcherTest extends TestCase
      * La negativa sigue probada donde corresponde: {@see \App\Tests\Http\OperationsHttpTest} arma un
      * contenedor SIN política y comprueba que ahí sí se niega.
      */
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
     public function testWithIdentityWiredAProtectedOperationCanBeExposed(): void
     {
-        OptIn::needs(\Milpa\Auth\AuthContext::class);
-
-        $http = \dirname(__DIR__, 2) . '/config/http.php';
-        $original = (string) file_get_contents($http);
-        file_put_contents($http, "<?php\n\nreturn ['expose' => ['plugins.list']];\n");
-
-        try {
-            $r = $this->correr('plugins:list', '--json');
-        } finally {
-            file_put_contents($http, $original);
+        if (!OptIn::available('Milpa\Auth\AuthContext')) {
+            return;
         }
 
-        self::assertSame(0, $r['codigo'], $r['texto']);
-        self::assertStringNotContainsString('no registró un', $r['texto']);
+        SessionApplication::run(static function (Application $app, string $root): void {
+            // The HTTP plugin locates its configuration relative to its own file.
+            $plugin = '/src/Plugins/OperationsHttpPlugin/OperationsHttpPlugin.php';
+            self::assertTrue(mkdir(\dirname($root . $plugin), 0o700, true));
+            self::assertTrue(copy(\dirname(__DIR__, 2) . $plugin, $root . $plugin));
+            require $root . $plugin;
+
+            $config = "<?php\n\nreturn ['expose' => ['plugins.list']];\n";
+            self::assertSame(\strlen($config), file_put_contents($root . '/config/http.php', $config));
+
+            $r = SessionApplication::capture($app, 'plugins:list', '--json');
+
+            self::assertSame(0, $r['codigo'], $r['texto']);
+            self::assertStringNotContainsString('no registró un', $r['texto']);
+            self::assertTrue(json_decode($r['texto'], true, 512, JSON_THROW_ON_ERROR)['ok']);
+        });
     }
 
     /**
@@ -240,14 +239,16 @@ final class DispatcherTest extends TestCase
     /** `coa chat` igual: un frame con la invitación, y sale. */
     public function testTheChatPrintsOneFrameWhenThereIsNoTerminal(): void
     {
-        OptIn::needs(\Milpa\AiGateway\LlmService::class);
+        if (!OptIn::available(OptIn::MODEL)) {
+            return;
+        }
 
         SessionApplication::run($this->checkChatFrame(...));
     }
 
     private function checkChatFrame(Application $app): void
     {
-        $r = $this->capture($app, 'chat');
+        $r = SessionApplication::capture($app, 'chat');
 
         self::assertSame(0, $r['codigo']);
         // La portada, que es con lo que abre desde que cada chat es una sesión nueva.
@@ -264,7 +265,9 @@ final class DispatcherTest extends TestCase
      */
     public function testTheChatAsksThroughTheSameAgentOperation(): void
     {
-        OptIn::needs(\Milpa\AiGateway\LlmService::class);
+        if (!OptIn::available(OptIn::MODEL)) {
+            return;
+        }
 
         SessionApplication::run($this->checkChatQuestion(...));
     }
@@ -277,7 +280,7 @@ final class DispatcherTest extends TestCase
         $r = $metodo->invoke($app, 'anything at all');
 
         self::assertFalse($r['ok']);
-        self::assertStringContainsString('«agent» declares a persistent change', (string) $r['error']);
+        self::assertStringContainsString('«agent» declares a persistent change', (string) ($r['error'] ?? ''));
         self::assertStringStartsWith("php bin/coa agent --prompt='anything at all' --session=", (string) ($r['sign'] ?? ''));
     }
 }

@@ -19,6 +19,8 @@ use App\Tests\Support\OptIn;
 use Milpa\Container\DIContainer;
 use Nyholm\Psr7\Response;
 use Nyholm\Psr7\ServerRequest;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -55,7 +57,11 @@ final class IdentityChainTest extends TestCase
         };
     }
 
-    /** The real handler's stand-in: keeps the request it received on `->seen` and answers 200. */
+    /**
+     * Remember which request reached the final handler and answer 200.
+     *
+     * @return RequestHandlerInterface&object{seen: ?ServerRequestInterface}
+     */
     private static function recorder(): RequestHandlerInterface
     {
         return new class () implements RequestHandlerInterface {
@@ -98,7 +104,9 @@ final class IdentityChainTest extends TestCase
     {
         // The slot is asked for only where it can load (greenhouse evidence/0521, control F7): without
         // milpa/auth the chain does not even look, so this measures nothing on a bare app.
-        OptIn::needs(IdentityChain::PASSKEY_SESSION_NEEDS);
+        if (!OptIn::available(IdentityChain::PASSKEY_SESSION_NEEDS)) {
+            return;
+        }
         $container = new DIContainer();
         $container->registerService(IdentityChain::PASSKEY_SESSION, self::tracing('session'));
 
@@ -119,11 +127,12 @@ final class IdentityChainTest extends TestCase
      * fatal on every request of a fresh app. Here a middleware IS registered under the name, and the
      * chain still leaves it alone: the slot cannot load, so it does not exist.
      */
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
     public function testWithoutMilpaAuthThePasskeySlotIsNotEvenAskedFor(): void
     {
-        if (interface_exists(IdentityChain::PASSKEY_SESSION_NEEDS)) {
-            self::markTestSkipped('milpa/auth is installed: the floor has nothing to measure here');
-        }
+        OptIn::without('Milpa\\Auth\\');
+        self::assertFalse(interface_exists(IdentityChain::PASSKEY_SESSION_NEEDS));
         $container = new DIContainer();
         $container->registerService(IdentityChain::PASSKEY_SESSION, self::tracing('session'));
 
@@ -159,7 +168,9 @@ final class IdentityChainTest extends TestCase
      */
     public function testSomethingThatIsNotAMiddlewareUnderTheSessionNameIsSaidLoudly(): void
     {
-        OptIn::needs(IdentityChain::PASSKEY_SESSION_NEEDS);
+        if (!OptIn::available(IdentityChain::PASSKEY_SESSION_NEEDS)) {
+            return;
+        }
         $container = new DIContainer();
         $container->registerService(IdentityChain::PASSKEY_SESSION, new \stdClass());
 
@@ -172,10 +183,12 @@ final class IdentityChainTest extends TestCase
     /** The Bearer slot holds itself to the same standard: a non-verifier under the verifier's name is said, not skipped. */
     public function testSomethingThatIsNotAVerifierUnderTheBearerNameIsSaidLoudly(): void
     {
-        OptIn::needs(\Milpa\Auth\Http\AuthenticateMiddleware::class);
+        if (!OptIn::available('Milpa\Auth\Http\AuthenticateMiddleware')) {
+            return;
+        }
 
         $container = new DIContainer();
-        $container->registerService(\Milpa\Auth\Contracts\CredentialVerifier::class, new \stdClass());
+        $container->registerService('Milpa\Auth\Contracts\CredentialVerifier', new \stdClass());
 
         $this->expectException(\RuntimeException::class);
         $this->expectExceptionMessageMatches('/CredentialVerifier.*stdClass/');
@@ -189,28 +202,32 @@ final class IdentityChainTest extends TestCase
      * decisions/0208 fixes, measured from the skeleton's side — the session middleware's own «yield to
      * a decided context» is measured in milpa/app-runtime.
      *
-     * Needs milpa/auth, so it runs where the opt-ins are installed (CI) and skips, saying so, on a bare
-     * checkout — the four tests above are the floor and run everywhere.
+     * A bare house checks absence. The complete suite must exercise the installed middleware.
      */
     public function testTheBearerSlotIsBuiltFromTheVerifierAndGoesFirst(): void
     {
-        OptIn::needs(\Milpa\Auth\Http\AuthenticateMiddleware::class);
+        if (!OptIn::available('Milpa\Auth\Http\AuthenticateMiddleware')) {
+            return;
+        }
 
-        $verifier = new class () implements \Milpa\Auth\Contracts\CredentialVerifier {
-            public function verify(\Milpa\Auth\Credential $credential): \Milpa\Auth\AuthContext
-            {
-                return \Milpa\Auth\AuthContext::invalid('rejected on purpose');
-            }
-        };
+        self::assertTrue(interface_exists(\Milpa\Auth\Contracts\CredentialVerifier::class));
+        self::assertTrue(class_exists(\Milpa\Auth\Http\AuthenticateMiddleware::class));
+        self::assertTrue(class_exists(\Milpa\Auth\AuthContext::class));
+        $verifier = $this->createStub(\Milpa\Auth\Contracts\CredentialVerifier::class);
+        $verifier->method('verify')->willReturn(\Milpa\Auth\AuthContext::invalid('rejected on purpose'));
 
         $container = new DIContainer();
         $container->registerService(\Milpa\Auth\Contracts\CredentialVerifier::class, $verifier);
-        $container->registerService(IdentityChain::PASSKEY_SESSION, $session = new class () implements MiddlewareInterface {
+        $container->registerService(IdentityChain::PASSKEY_SESSION, $session = new class (\Milpa\Auth\Http\AuthenticateMiddleware::ATTRIBUTE) implements MiddlewareInterface {
             public mixed $sawAuth = 'never ran';
+
+            public function __construct(private readonly string $attribute)
+            {
+            }
 
             public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
             {
-                $this->sawAuth = $request->getAttribute(\Milpa\Auth\Http\AuthenticateMiddleware::ATTRIBUTE);
+                $this->sawAuth = $request->getAttribute($this->attribute);
 
                 return $handler->handle($request);
             }

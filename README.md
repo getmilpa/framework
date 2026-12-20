@@ -475,10 +475,16 @@ the machine's own terminal does not always deserve the same answer.
 vendor/bin/phpunit
 ```
 
-It ends with «OK, but some tests were skipped!» on a fresh app, and that is the expected reading: the
-skipped tests measure opt-in capabilities — the agent, the model gateway, the generators, identity — and
-each skip names the package it waits for. Switch a capability on (`php bin/coa capabilities:enable … --sign`)
-and its tests stop skipping. A failure is a different word, and the suite says it.
+A fresh app runs the suite with its installed capabilities. For each optional exercise
+the suite checks that a missing symbol belongs to a package absent from Composer.
+With the package installed, the exercise must run. A broken installation fails.
+Tests of the minimal house also run when the optional packages are present.
+
+To require every positive exercise, install the optional packages listed in CI and run
+
+```bash
+MILPA_SUITE_COMPLETE=1 vendor/bin/phpunit --fail-on-skipped
+```
 
 ## What is opt-in, and why
 

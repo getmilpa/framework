@@ -19,11 +19,34 @@ use Milpa\AppRuntime\Console\Application;
 /** Boot the real console with a private root. All paths derived from config belong to that root. */
 final class SessionApplication
 {
-    /** @param \Closure(Application): void $exercise */
+    /** @return array{texto: string, codigo: int} */
+    public static function capture(Application $app, string ...$args): array
+    {
+        ob_start();
+        try {
+            $code = $app->run(['coa', ...array_values($args)]);
+
+            return ['texto' => (string) ob_get_contents(), 'codigo' => $code];
+        } finally {
+            ob_end_clean();
+        }
+    }
+
+    /** @param \Closure(Application, string): void $exercise Receives the console and its private root. */
     public static function run(\Closure $exercise): void
     {
-        $directory = new TemporaryDirectory();
+        $directory = self::createRoot();
+        try {
+            $exercise(new Application($directory->path), $directory->path);
+        } finally {
+            $directory->remove();
+        }
+    }
 
+    /** The caller owns the root until the console or the last agent run has finished. */
+    public static function createRoot(): TemporaryDirectory
+    {
+        $directory = new TemporaryDirectory();
         try {
             $root = $directory->path;
             foreach (['config', 'var', 'storage'] as $subdirectory) {
@@ -36,9 +59,10 @@ final class SessionApplication
                 }
             }
 
-            $exercise(new Application($root));
-        } finally {
+            return $directory;
+        } catch (\Throwable $error) {
             $directory->remove();
+            throw $error;
         }
     }
 }

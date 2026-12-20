@@ -93,9 +93,9 @@ final class TheDesignSystemIsServedTest extends TestCase
     public function testAFontFaceTheStylesheetAsksForIsServed(): void
     {
         $css = (string) (new DesignController())->file(self::asking('file', DesignTokens::FONTS))->getBody();
-        preg_match("#url\\('fonts/([^']+)'\\)#", $css, $found);
+        $match = preg_match("#url\\('fonts/([^']+)'\\)#", $css, $found);
 
-        self::assertNotEmpty($found, 'the fonts stylesheet names its faces relatively, or this route is unnecessary');
+        self::assertSame(1, $match, 'the fonts stylesheet names its faces relatively, or this route is unnecessary');
 
         $response = (new DesignController())->face(self::asking('face', $found[1]));
 

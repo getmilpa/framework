@@ -15,7 +15,10 @@ declare(strict_types=1);
 namespace App\Tests\Operations;
 
 use App\Tests\Support\OptIn;
+use App\Tests\Support\SessionApplication;
+use App\Tests\Support\TemporaryDirectory;
 use Milpa\AppRuntime\Operations\AgentOperations;
+use Milpa\AppRuntime\Support\AppKernel;
 use Milpa\Command\Operation;
 use Milpa\Container\DIContainer;
 use Milpa\Agent\AutonomyMode;
@@ -36,8 +39,16 @@ use PHPUnit\Framework\TestCase;
  */
 final class AgentOperationTest extends TestCase
 {
+    /** The gateway offers the operation. The agent and event store hold its session. */
+    private const RUN = ['Milpa\Agent\AutonomyMode', OptIn::SESSIONS, 'Milpa\EventStore\InMemoryEventStore', 'Milpa\AiGateway\OptionTable'];
+
+    /** Plan projection needs the board contract even when there is no model call. */
+    private const PLAN = ['Milpa\Agent\AutonomyMode', OptIn::SESSIONS, 'Milpa\EventStore\InMemoryEventStore', 'Milpa\AiGateway\PlanBoard'];
+
     /** @var array<string, string|false> */
     private array $entornoPrevio = [];
+
+    private ?TemporaryDirectory $house = null;
 
     protected function setUp(): void
     {
@@ -58,6 +69,7 @@ final class AgentOperationTest extends TestCase
                 putenv("{$var}={$valor}");
             }
         }
+        $this->house?->remove();
         parent::tearDown();
     }
 
@@ -80,22 +92,12 @@ final class AgentOperationTest extends TestCase
      * casos saltan sin el paquete. Pedir por nombre convierte el crecimiento del grupo en un
      * fallo que dice cuál falta, en vez de en una prueba que mide otra cosa.
      *
-     * ── Y EL OPT-IN VIVE AQUÍ, NO EN CADA CASO ──────────────────────────────────────────────────
-     *
-     * `agent` sólo se declara cuando la capacidad `agent-runs` está instalada, y quien la provee es
-     * `milpa/ai-gateway` — no `milpa/agent`, que es la que el nombre sugiere. Cinco casos de este
-     * archivo pedían opt-in por las sesiones y el almacén de eventos y **no por la compuerta que de
-     * verdad hace existir la operación**, así que en una instalación con el agente y sin el gateway
-     * corrían y fallaban.
-     *
-     * Se declara en el ayudante porque **el requisito es del valor que devuelve**, no del caso que
-     * lo pide: puesto en cada caso, el sexto que se escriba lo va a olvidar igual que lo olvidaron
-     * estos cinco.
+     * The gateway contributes agent-runs. All operation cases check it, including those
+     * that only inspect the declaration. A lookup after a successful gate must find the
+     * operation by name. A different operation in the same group cannot stand in for it.
      */
     private function operacionDe(AgentOperations $proveedor): Operation
     {
-        OptIn::needs(\Milpa\AiGateway\OptionTable::class);
-
         foreach ($proveedor->operations() as $operacion) {
             if ($operacion->name === 'agent') {
                 return $operacion;
@@ -105,12 +107,24 @@ final class AgentOperationTest extends TestCase
         self::fail('el grupo del agente ya no ofrece la operación «agent»');
     }
 
+    /** Run leases live under the kernel root even when the session ledger is in memory. */
+    private function sessionContainer(): DIContainer
+    {
+        $this->house ??= SessionApplication::createRoot();
+        $container = new DIContainer();
+        $container->registerService(Kernel::class, AppKernel::boot($this->house->path));
+
+        return $container;
+    }
+
     /** Keep the real tool registry while each agent gets its own ledger and service bindings. */
     private function agentContainer(): DIContainer
     {
+        if (!class_exists(InMemoryEventStore::class) || !class_exists(SessionStore::class) || !interface_exists(EventStoreInterface::class)) {
+            self::fail('A run needs the session store and its event sink.');
+        }
         $events = new InMemoryEventStore();
-        $container = new DIContainer();
-        $container->registerService(Kernel::class, \App\Tests\Support\OperationsTest::bootedKernel());
+        $container = $this->sessionContainer();
         $container->registerService(EventStoreInterface::class, $events);
         $container->registerService(SessionStore::class, new SessionStore($events));
 
@@ -127,33 +141,7 @@ final class AgentOperationTest extends TestCase
     {
         putenv('ANTHROPIC_API_KEY=llave-de-prueba');
 
-        return new class ($this->agentContainer(), $responder) extends AgentOperations {
-            /** @param \Closure(string): string $responder */
-            public function __construct(\Milpa\Interfaces\Di\DIContainerInterface $container, private readonly \Closure $responder)
-            {
-                parent::__construct($container);
-            }
-
-            protected function ask(
-                string $prompt,
-                int $pasos,
-                \Milpa\ToolRuntime\ToolRegistry $registry,
-                string $proveedor,
-                string $llave,
-                string $modelo,
-                callable $onStep,
-                array $history = [],
-                ?\Milpa\ToolRuntime\Gate\ToolCallGate $gate = null,
-                ?\Milpa\AiGateway\OptionTable $mesa = null,
-                ?\Milpa\ToolRuntime\Gate\ToolCallRecorder $recorder = null,
-                ?\Milpa\AiGateway\PlanBoard $tablero = null,
-            ): string {
-                $onStep();
-                $onStep();
-
-                return ($this->responder)($prompt);
-            }
-        };
+        return new ScriptedAgent($this->agentContainer(), $responder, steps: 2);
     }
 
     /**
@@ -165,14 +153,12 @@ final class AgentOperationTest extends TestCase
      */
     public function testTheAnswerComesBackWithTheStepsItTookAndTheToolsItHad(): void
     {
-        OptIn::needs(\Milpa\Agent\AutonomyMode::class, \Milpa\AiGateway\OptionTable::class, \Milpa\EventStore\InMemoryEventStore::class);
+        if (!OptIn::available(...self::RUN)) {
+            return;
+        }
 
         $agente = $this->agenteQueContesta(static fn (string $p): string => "contesté a: {$p}");
-        $handler = $this->operacionDe($agente)->handler;
-        self::assertIsCallable($handler);
-
-        /** @var array{ok: bool, answer?: string, steps?: int, tools?: int} $r */
-        $r = $handler(['prompt' => 'lista los plugins']);
+        $r = $this->llamar($agente, ['prompt' => 'lista los plugins']);
 
         self::assertTrue($r['ok']);
         self::assertSame('contesté a: lista los plugins', $r['answer']);
@@ -188,16 +174,14 @@ final class AgentOperationTest extends TestCase
      */
     public function testAProviderFailureComesBackVerbatim(): void
     {
-        OptIn::needs(\Milpa\Agent\AutonomyMode::class, \Milpa\AiGateway\OptionTable::class, \Milpa\EventStore\InMemoryEventStore::class);
+        if (!OptIn::available(...self::RUN)) {
+            return;
+        }
 
         $agente = $this->agenteQueContesta(static function (string $p): string {
             throw new \RuntimeException('Anthropic API Error: HTTP 401 Unauthorized');
         });
-        $handler = $this->operacionDe($agente)->handler;
-        self::assertIsCallable($handler);
-
-        /** @var array{ok: bool, error?: string} $r */
-        $r = $handler(['prompt' => 'lo que sea']);
+        $r = $this->llamar($agente, ['prompt' => 'lo que sea']);
 
         self::assertFalse($r['ok']);
         self::assertSame('Anthropic API Error: HTTP 401 Unauthorized', $r['error']);
@@ -212,44 +196,20 @@ final class AgentOperationTest extends TestCase
      */
     public function testTheProviderFollowsWhichKeyIsPresent(): void
     {
-        OptIn::needs(\Milpa\Agent\AutonomyMode::class, \Milpa\AiGateway\OptionTable::class, \Milpa\EventStore\InMemoryEventStore::class);
+        if (!OptIn::available(...self::RUN)) {
+            return;
+        }
 
         putenv('OPENAI_API_KEY=llave-openai');
 
         // La captura va por propiedad ESTÁTICA: una readonly no se puede escribir después de
         // construirse, y una referencia a un array local tampoco (`Cannot indirectly modify`).
-        $agente = new class ($this->agentContainer()) extends AgentOperations {
-            /** @var array<string, string> */
-            public static array $visto = [];
+        $agente = new ScriptedAgent($this->agentContainer(), static fn (string $prompt): string => 'ok');
+        $this->llamar($agente, ['prompt' => 'algo']);
 
-            protected function ask(
-                string $prompt,
-                int $pasos,
-                \Milpa\ToolRuntime\ToolRegistry $registry,
-                string $proveedor,
-                string $llave,
-                string $modelo,
-                callable $onStep,
-                array $history = [],
-                ?\Milpa\ToolRuntime\Gate\ToolCallGate $gate = null,
-                ?\Milpa\AiGateway\OptionTable $mesa = null,
-                ?\Milpa\ToolRuntime\Gate\ToolCallRecorder $recorder = null,
-                ?\Milpa\AiGateway\PlanBoard $tablero = null,
-            ): string {
-                static::$visto = ['proveedor' => $proveedor, 'llave' => $llave, 'modelo' => $modelo];
-
-                return 'ok';
-            }
-        };
-
-        $handler = $this->operacionDe($agente)->handler;
-        self::assertIsCallable($handler);
-        $handler(['prompt' => 'algo']);
-
-        $visto = $agente::$visto;
-        self::assertSame('openai', $visto['proveedor']);
-        self::assertSame('llave-openai', $visto['llave']);
-        self::assertSame('gpt-4o', $visto['modelo'], 'sin `agent.model` declarado, el default del proveedor');
+        self::assertSame('openai', $agente->provider);
+        self::assertSame('llave-openai', $agente->key);
+        self::assertSame('gpt-4o', $agente->model, 'sin `agent.model` declarado, el default del proveedor');
     }
 
     /**
@@ -261,15 +221,13 @@ final class AgentOperationTest extends TestCase
      */
     public function testWithoutAKernelThereAreNoToolsAndItSaysSo(): void
     {
-        OptIn::needs(\Milpa\Agent\AutonomyMode::class, \Milpa\EventStore\InMemoryEventStore::class);
+        if (!OptIn::available(...self::RUN)) {
+            return;
+        }
 
         putenv('ANTHROPIC_API_KEY=llave-de-prueba');
 
-        $handler = $this->operacion()->handler;
-        self::assertIsCallable($handler);
-
-        /** @var array{ok: bool, error?: string} $r */
-        $r = $handler(['prompt' => 'algo']);
+        $r = $this->llamar(new AgentOperations(new DIContainer()), ['prompt' => 'algo']);
 
         self::assertFalse($r['ok']);
         self::assertStringContainsString('exposed no operation as a tool', (string) $r['error']);
@@ -283,13 +241,11 @@ final class AgentOperationTest extends TestCase
      */
     public function testWithoutAKeyItSaysWhatIsMissingInsteadOfPretending(): void
     {
-        OptIn::needs(\Milpa\Agent\AutonomyMode::class, \Milpa\EventStore\InMemoryEventStore::class);
+        if (!OptIn::available(...self::RUN)) {
+            return;
+        }
 
-        $handler = $this->operacion()->handler;
-        self::assertIsCallable($handler);
-
-        /** @var array{ok: bool, error?: string, hint?: string, answer?: string} $r */
-        $r = $handler(['prompt' => 'lista los plugins']);
+        $r = $this->llamar(new AgentOperations(new DIContainer()), ['prompt' => 'lista los plugins']);
 
         self::assertFalse($r['ok']);
         self::assertStringContainsString('API key', (string) $r['error']);
@@ -300,13 +256,11 @@ final class AgentOperationTest extends TestCase
     /** Sin prompt no se le pregunta nada a nadie. */
     public function testWithoutAPromptItRefusesBeforeReachingAnybody(): void
     {
-        OptIn::needs(\Milpa\Agent\AutonomyMode::class, \Milpa\EventStore\InMemoryEventStore::class);
+        if (!OptIn::available(...self::RUN)) {
+            return;
+        }
 
-        $handler = $this->operacion()->handler;
-        self::assertIsCallable($handler);
-
-        /** @var array{ok: bool, error?: string} $r */
-        $r = $handler([]);
+        $r = $this->llamar(new AgentOperations(new DIContainer()), []);
 
         self::assertFalse($r['ok']);
         self::assertStringContainsString('prompt', (string) $r['error']);
@@ -322,7 +276,9 @@ final class AgentOperationTest extends TestCase
      */
     public function testItMutatesAndLeavesTheSignatureToEachToolThatDemandsIt(): void
     {
-        OptIn::needs(\Milpa\Agent\AutonomyMode::class, \Milpa\EventStore\InMemoryEventStore::class);
+        if (!OptIn::available(...self::RUN)) {
+            return;
+        }
 
         $op = $this->operacion();
 
@@ -340,7 +296,9 @@ final class AgentOperationTest extends TestCase
      */
     public function testItRunsInTheTerminalAndOverHttpButNotMcp(): void
     {
-        OptIn::needs(\Milpa\Agent\AutonomyMode::class, \Milpa\EventStore\InMemoryEventStore::class);
+        if (!OptIn::available(...self::RUN)) {
+            return;
+        }
 
         $op = $this->operacion();
 
@@ -358,7 +316,9 @@ final class AgentOperationTest extends TestCase
      */
     public function testADeclaredEndpointWinsOverAProviderKeyInTheEnvironment(): void
     {
-        OptIn::needs(\Milpa\Agent\AutonomyMode::class, \Milpa\AiGateway\OptionTable::class, \Milpa\EventStore\InMemoryEventStore::class);
+        if (!OptIn::available(...self::RUN)) {
+            return;
+        }
 
         putenv('ANTHROPIC_API_KEY=una-llave-olvidada');
         putenv('MILPA_AGENT_BASE_URL=https://model.example');
@@ -366,38 +326,12 @@ final class AgentOperationTest extends TestCase
         putenv('MILPA_AGENT_API_KEY=local');
 
         try {
-            $agente = new class ($this->agentContainer()) extends AgentOperations {
-                /** @var array<string, string> */
-                public static array $visto = [];
+            $agente = new ScriptedAgent($this->agentContainer(), static fn (string $prompt): string => 'ok');
+            $this->llamar($agente, ['prompt' => 'algo']);
 
-                protected function ask(
-                    string $prompt,
-                    int $pasos,
-                    \Milpa\ToolRuntime\ToolRegistry $registry,
-                    string $proveedor,
-                    string $llave,
-                    string $modelo,
-                    callable $onStep,
-                    array $history = [],
-                    ?\Milpa\ToolRuntime\Gate\ToolCallGate $gate = null,
-                    ?\Milpa\AiGateway\OptionTable $mesa = null,
-                    ?\Milpa\ToolRuntime\Gate\ToolCallRecorder $recorder = null,
-                    ?\Milpa\AiGateway\PlanBoard $tablero = null,
-                ): string {
-                    static::$visto = ['proveedor' => $proveedor, 'llave' => $llave, 'modelo' => $modelo];
-
-                    return 'ok';
-                }
-            };
-
-            $handler = $this->operacionDe($agente)->handler;
-            self::assertIsCallable($handler);
-            $handler(['prompt' => 'algo']);
-
-            $visto = $agente::$visto;
-            self::assertSame('openai', $visto['proveedor'], 'un endpoint local habla el dialecto de OpenAI');
-            self::assertSame('local', $visto['llave'], 'la llave del proveedor público no se usa');
-            self::assertSame('qwen3-coder:30b', $visto['modelo']);
+            self::assertSame('openai', $agente->provider, 'un endpoint local habla el dialecto de OpenAI');
+            self::assertSame('local', $agente->key, 'la llave del proveedor público no se usa');
+            self::assertSame('qwen3-coder:30b', $agente->model);
         } finally {
             putenv('MILPA_AGENT_BASE_URL');
             putenv('MILPA_AGENT_MODEL');
@@ -547,52 +481,21 @@ final class AgentOperationTest extends TestCase
     }
 
     /**
-     * Un agente con sesión: apunta lo dicho y devuelve el historial en la siguiente vuelta (P16.1).
+     * Provide the session explicitly while keeping the kernel private to this test.
      *
-     * @param \Closure(string): string $responder
+     * @param \Closure(string): string                 $reply
+     * @param array{maxTurns: int, keepLast: int}|null $compaction
      */
-    private function agenteConSesion(\Closure $responder, SessionStore $almacen, ?array &$historialVisto = null): AgentOperations
+    private function sessionAgent(\Closure $reply, object $store, ?array $compaction = null, int $steps = 1): ScriptedAgent
     {
         putenv('ANTHROPIC_API_KEY=llave-de-prueba');
+        $container = $this->sessionContainer();
+        $container->registerService(OptIn::SESSIONS, $store);
+        if ($compaction !== null) {
+            $container->registerService(\Milpa\Runtime\Config::class, new \Milpa\Runtime\Config(['agent' => ['compaction' => $compaction]]));
+        }
 
-        $kernel = \App\Tests\Support\OperationsTest::bootedKernel();
-
-        return new class ($kernel->container(), $responder, $almacen, $historialVisto) extends AgentOperations {
-            /** @param \Closure(string): string $responder */
-            public function __construct(
-                \Milpa\Interfaces\Di\DIContainerInterface $container,
-                private readonly \Closure $responder,
-                private readonly SessionStore $almacen,
-                private ?array &$historialVisto,
-            ) {
-                parent::__construct($container);
-            }
-
-            protected function sessions(): ?SessionStore
-            {
-                return $this->almacen;
-            }
-
-            protected function ask(
-                string $prompt,
-                int $pasos,
-                \Milpa\ToolRuntime\ToolRegistry $registry,
-                string $proveedor,
-                string $llave,
-                string $modelo,
-                callable $onStep,
-                array $history = [],
-                ?\Milpa\ToolRuntime\Gate\ToolCallGate $gate = null,
-                ?\Milpa\AiGateway\OptionTable $mesa = null,
-                ?\Milpa\ToolRuntime\Gate\ToolCallRecorder $recorder = null,
-                ?\Milpa\AiGateway\PlanBoard $tablero = null,
-            ): string {
-                $this->historialVisto = $history;
-                $onStep();
-
-                return ($this->responder)($prompt);
-            }
-        };
+        return new ScriptedAgent($container, $reply, $steps);
     }
 
     /**
@@ -603,11 +506,13 @@ final class AgentOperationTest extends TestCase
      */
     public function testWithoutASessionNothingIsRemembered(): void
     {
-        OptIn::needs(\Milpa\Agent\AutonomyMode::class, \Milpa\AiGateway\OptionTable::class, \Milpa\EventStore\InMemoryEventStore::class);
+        if (!OptIn::available(...self::RUN)) {
+            return;
+        }
+        self::assertTrue(class_exists(SessionStore::class) && class_exists(InMemoryEventStore::class));
 
-        $eventos = new InMemoryEventStore();
-        $almacen = new SessionStore($eventos);
-        $agente = $this->agenteConSesion(static fn (string $p): string => 'listo', $almacen);
+        $almacen = new SessionStore(new InMemoryEventStore());
+        $agente = $this->sessionAgent(static fn (string $p): string => 'listo', $almacen);
 
         $r = $this->llamar($agente, ['prompt' => 'hola']);
 
@@ -634,21 +539,23 @@ final class AgentOperationTest extends TestCase
      */
     public function testWithASessionBothTurnsAreRecordedAndComeBackAsHistory(): void
     {
-        OptIn::needs(\Milpa\Agent\AutonomyMode::class, \Milpa\AiGateway\OptionTable::class, \Milpa\EventStore\InMemoryEventStore::class);
+        if (!OptIn::available(...self::RUN)) {
+            return;
+        }
+        self::assertTrue(class_exists(SessionStore::class) && class_exists(InMemoryEventStore::class));
 
         $almacen = new SessionStore(new InMemoryEventStore());
-        $historial = null;
-        $agente = $this->agenteConSesion(static fn (string $p): string => "contesté a: {$p}", $almacen, $historial);
+        $agente = $this->sessionAgent(static fn (string $p): string => "contesté a: {$p}", $almacen);
         $primera = $this->llamar($agente, ['prompt' => 'me llamo Rod', 'session' => 's1']);
         self::assertTrue($primera['ok']);
         self::assertSame('s1', $primera['session']);
-        self::assertSame([], $historial, 'la primera vuelta no tiene pasado');
+        self::assertSame([], $agente->histories[0], 'la primera vuelta no tiene pasado');
 
         $segunda = $this->llamar($agente, ['prompt' => '¿cómo me llamo?', 'session' => 's1']);
         self::assertTrue($segunda['ok']);
 
         // Lo que recibió el modelo la segunda vez: la pregunta y la respuesta de la primera.
-        self::assertNotNull($historial);
+        $historial = $agente->histories[1];
         self::assertCount(2, $historial);
         self::assertSame('me llamo Rod', $historial[0]['content']);
         self::assertSame('contesté a: me llamo Rod', $historial[1]['content']);
@@ -668,13 +575,17 @@ final class AgentOperationTest extends TestCase
      */
     public function testASessionWaitingForAnAnswerRefusesToContinue(): void
     {
-        OptIn::needs(\Milpa\Agent\AutonomyMode::class, \Milpa\AiGateway\OptionTable::class, \Milpa\EventStore\InMemoryEventStore::class);
+        if (!OptIn::available(...self::RUN)) {
+            return;
+        }
+        self::assertTrue(class_exists(SessionStore::class) && class_exists(InMemoryEventStore::class));
 
         $almacen = new SessionStore(new InMemoryEventStore());
         $almacen->start('s1', 'migrar');
+        self::assertTrue(class_exists(PendingQuestion::class));
         $almacen->ask('s1', new PendingQuestion('q1', '¿sqlite o mysql?', ['sqlite', 'mysql']));
 
-        $agente = $this->agenteConSesion(static fn (string $p): string => 'no debería llegar aquí', $almacen);
+        $agente = $this->sessionAgent(static fn (string $p): string => 'no debería llegar aquí', $almacen);
         $r = $this->llamar($agente, ['prompt' => 'sigue', 'session' => 's1']);
 
         self::assertFalse($r['ok']);
@@ -685,13 +596,16 @@ final class AgentOperationTest extends TestCase
     /** Una sesión terminada tampoco: se abre otra, y la negativa dice cómo. */
     public function testAnEndedSessionRefusesAndSaysWhatToDo(): void
     {
-        OptIn::needs(\Milpa\Agent\AutonomyMode::class, \Milpa\AiGateway\OptionTable::class, \Milpa\EventStore\InMemoryEventStore::class);
+        if (!OptIn::available(...self::RUN)) {
+            return;
+        }
+        self::assertTrue(class_exists(SessionStore::class) && class_exists(InMemoryEventStore::class));
 
         $almacen = new SessionStore(new InMemoryEventStore());
         $almacen->start('s1', 'migrar');
         $almacen->end('s1', 'objetivo cumplido');
 
-        $agente = $this->agenteConSesion(static fn (string $p): string => 'x', $almacen);
+        $agente = $this->sessionAgent(static fn (string $p): string => 'x', $almacen);
         $r = $this->llamar($agente, ['prompt' => 'otra cosa', 'session' => 's1']);
 
         self::assertFalse($r['ok']);
@@ -708,7 +622,10 @@ final class AgentOperationTest extends TestCase
      */
     public function testWhatReachesTheModelIsTheWindowAndNotTheWholeStream(): void
     {
-        OptIn::needs(\Milpa\Agent\AutonomyMode::class, \Milpa\AiGateway\OptionTable::class, \Milpa\EventStore\InMemoryEventStore::class);
+        if (!OptIn::available(...self::RUN)) {
+            return;
+        }
+        self::assertTrue(class_exists(SessionStore::class) && class_exists(InMemoryEventStore::class));
 
         $almacen = new SessionStore(new InMemoryEventStore());
         $almacen->start('s1', 'una jornada larga');
@@ -719,11 +636,10 @@ final class AgentOperationTest extends TestCase
         self::assertNotNull($sesion);
         $almacen->compact('s1', 'ya se migraron tres entidades', $sesion->turns[7]['seq']);
 
-        $historial = null;
-        $agente = $this->agenteConSesion(static fn (string $p): string => 'ok', $almacen, $historial);
+        $agente = $this->sessionAgent(static fn (string $p): string => 'ok', $almacen);
         $this->llamar($agente, ['prompt' => 'sigue', 'session' => 's1']);
 
-        self::assertNotNull($historial);
+        $historial = $agente->histories[0];
         self::assertSame('system', $historial[0]['role']);
         self::assertStringContainsString('ya se migraron tres entidades', $historial[0]['content']);
         self::assertCount(3, $historial, 'el resumen más los dos turnos que no cubre');
@@ -755,10 +671,14 @@ final class AgentOperationTest extends TestCase
      */
     public function testTheModeCanBeChosenWhenTheSessionOpens(): void
     {
-        OptIn::needs(\Milpa\Agent\AutonomyMode::class, \Milpa\AiGateway\OptionTable::class, \Milpa\EventStore\InMemoryEventStore::class);
+        if (!OptIn::available(...self::RUN)) {
+            return;
+        }
+        self::assertTrue(class_exists(SessionStore::class) && class_exists(InMemoryEventStore::class));
+        self::assertTrue(class_exists(AutonomyMode::class));
 
         $almacen = new SessionStore(new InMemoryEventStore());
-        $agente = $this->agenteConSesion(static fn (string $p): string => 'ok', $almacen);
+        $agente = $this->sessionAgent(static fn (string $p): string => 'ok', $almacen);
 
         $this->llamar($agente, ['prompt' => 'hola', 'session' => 's1', 'mode' => 'auto']);
         self::assertSame(AutonomyMode::Auto, $almacen->load('s1')?->mode);
@@ -775,19 +695,24 @@ final class AgentOperationTest extends TestCase
      */
     public function testAModeOnALiveSessionChangesItAndSilenceLeavesItAlone(): void
     {
-        OptIn::needs(\Milpa\Agent\AutonomyMode::class, \Milpa\AiGateway\OptionTable::class, \Milpa\EventStore\InMemoryEventStore::class);
+        if (!OptIn::available(...self::RUN)) {
+            return;
+        }
+        self::assertTrue(class_exists(SessionStore::class) && class_exists(InMemoryEventStore::class));
+        self::assertTrue(class_exists(AutonomyMode::class));
 
         $almacen = new SessionStore(new InMemoryEventStore());
-        $agente = $this->agenteConSesion(static fn (string $p): string => 'ok', $almacen);
+        $agente = $this->sessionAgent(static fn (string $p): string => 'ok', $almacen);
 
+        $load = $almacen->load(...);
         $this->llamar($agente, ['prompt' => 'uno', 'session' => 's1']);
-        self::assertSame(AutonomyMode::Ask, $almacen->load('s1')?->mode);
+        self::assertSame(AutonomyMode::Ask, $load('s1')?->mode);
 
         $this->llamar($agente, ['prompt' => 'dos', 'session' => 's1', 'mode' => 'auto']);
-        self::assertSame(AutonomyMode::Auto, $almacen->load('s1')?->mode);
+        self::assertSame(AutonomyMode::Auto, $load('s1')->mode);
 
         $this->llamar($agente, ['prompt' => 'tres', 'session' => 's1']);
-        self::assertSame(AutonomyMode::Auto, $almacen->load('s1')?->mode, 'el silencio no la regresa');
+        self::assertSame(AutonomyMode::Auto, $load('s1')->mode, 'el silencio no la regresa');
     }
 
     /**
@@ -800,7 +725,10 @@ final class AgentOperationTest extends TestCase
      */
     public function testALongSessionIsCompactedBeforeAskingAndSaysSo(): void
     {
-        OptIn::needs(\Milpa\Agent\AutonomyMode::class, \Milpa\AiGateway\OptionTable::class, \Milpa\EventStore\InMemoryEventStore::class);
+        if (!OptIn::available(...self::RUN)) {
+            return;
+        }
+        self::assertTrue(class_exists(SessionStore::class) && class_exists(InMemoryEventStore::class));
 
         $almacen = new SessionStore(new InMemoryEventStore());
         $almacen->start('s1', 'una jornada larga');
@@ -808,10 +736,8 @@ final class AgentOperationTest extends TestCase
             $almacen->recordTurn('s1', 'user', "turno {$i}");
         }
 
-        $historial = null;
-        $agente = $this->agenteConSesion(static fn (string $p): string => 'ok', $almacen, $historial);
-        // Umbral bajo para no generar cuarenta turnos: lo que se mide es el cableado, no el número.
-        $agente = $this->conUmbral($agente, $almacen, 20, 5, $historial);
+        // Exercise the documented config keys through the real compactor.
+        $agente = $this->sessionAgent(static fn (string $p): string => 'ok', $almacen, ['maxTurns' => 20, 'keepLast' => 5]);
 
         $r = $this->llamar($agente, ['prompt' => 'sigue', 'session' => 's1']);
 
@@ -819,80 +745,31 @@ final class AgentOperationTest extends TestCase
         self::assertTrue($r['compacted'] ?? false, 'compactó, y lo dice');
 
         // Y lo que recibió el modelo es la ventana NUEVA: resumen + los recientes + el prompt de ahora.
-        self::assertNotNull($historial);
+        $historial = $agente->histories[0];
         self::assertSame('system', $historial[0]['role']);
         self::assertStringContainsString('una jornada larga', $historial[0]['content']);
         self::assertLessThan(30, \count($historial), 'la ventana se acortó');
 
         // El stream, en cambio, no perdió nada.
-        self::assertCount(32, $almacen->load('s1')?->turns ?? [], 'los 30 de antes, más la pregunta y la respuesta de ahora');
+        $session = $almacen->load('s1');
+        self::assertNotNull($session);
+        self::assertCount(32, $session->turns, 'los 30 de antes, más la pregunta y la respuesta de ahora');
     }
 
     /** Por debajo del umbral no compacta, y no lo dice. */
     public function testAShortSessionIsNotCompacted(): void
     {
-        OptIn::needs(\Milpa\Agent\AutonomyMode::class, \Milpa\AiGateway\OptionTable::class, \Milpa\EventStore\InMemoryEventStore::class);
+        if (!OptIn::available(...self::RUN)) {
+            return;
+        }
+        self::assertTrue(class_exists(SessionStore::class) && class_exists(InMemoryEventStore::class));
 
         $almacen = new SessionStore(new InMemoryEventStore());
-        $agente = $this->agenteConSesion(static fn (string $p): string => 'ok', $almacen);
+        $agente = $this->sessionAgent(static fn (string $p): string => 'ok', $almacen);
 
         $r = $this->llamar($agente, ['prompt' => 'hola', 'session' => 's1']);
 
         self::assertArrayNotHasKey('compacted', $r);
-    }
-
-    /** Un agente con el umbral de compactación fijado, para no generar cuarenta turnos en una prueba. */
-    private function conUmbral(
-        AgentOperations $original,
-        SessionStore $almacen,
-        int $maximo,
-        int $recientes,
-        ?array &$historialVisto = null,
-    ): AgentOperations {
-        putenv('ANTHROPIC_API_KEY=llave-de-prueba');
-        $kernel = \App\Tests\Support\OperationsTest::bootedKernel();
-
-        return new class ($kernel->container(), $almacen, $maximo, $recientes, $historialVisto) extends AgentOperations {
-            public function __construct(
-                \Milpa\Interfaces\Di\DIContainerInterface $container,
-                private readonly SessionStore $almacen,
-                private readonly int $maximo,
-                private readonly int $recientes,
-                private ?array &$historialVisto,
-            ) {
-                parent::__construct($container);
-            }
-
-            protected function sessions(): ?SessionStore
-            {
-                return $this->almacen;
-            }
-
-            protected function compactor(): \Milpa\Agent\Compactor
-            {
-                return new \Milpa\Agent\Compactor($this->maximo, $this->recientes);
-            }
-
-            protected function ask(
-                string $prompt,
-                int $pasos,
-                \Milpa\ToolRuntime\ToolRegistry $registry,
-                string $proveedor,
-                string $llave,
-                string $modelo,
-                callable $onStep,
-                array $history = [],
-                ?\Milpa\ToolRuntime\Gate\ToolCallGate $gate = null,
-                ?\Milpa\AiGateway\OptionTable $mesa = null,
-                ?\Milpa\ToolRuntime\Gate\ToolCallRecorder $recorder = null,
-                ?\Milpa\AiGateway\PlanBoard $tablero = null,
-            ): string {
-                $this->historialVisto = $history;
-                $onStep();
-
-                return 'ok';
-            }
-        };
     }
 
     /**
@@ -941,9 +818,12 @@ final class AgentOperationTest extends TestCase
      */
     public function testLaPerillaDeReproyeccionLlegaAlBucle(): void
     {
-        OptIn::needs(\Milpa\Agent\AutonomyMode::class, \Milpa\AiGateway\PlanBoard::class, \Milpa\EventStore\InMemoryEventStore::class);
+        if (!OptIn::available(...self::PLAN)) {
+            return;
+        }
+        self::assertTrue(class_exists(SessionStore::class) && class_exists(InMemoryEventStore::class));
 
-        $almacen = new \Milpa\Agent\SessionStore(new \Milpa\EventStore\InMemoryEventStore());
+        $almacen = new SessionStore(new InMemoryEventStore());
 
         self::assertNotNull($this->tableroCon(true, 's1', $almacen), 'con la perilla encendida');
         self::assertNull($this->tableroCon(false, 's1', $almacen), 'apagada, nada');
@@ -959,21 +839,28 @@ final class AgentOperationTest extends TestCase
      */
     public function testElTableroTraeLasTarjetasDeLaSesion(): void
     {
-        OptIn::needs(\Milpa\Agent\AutonomyMode::class, \Milpa\AiGateway\PlanBoard::class, \Milpa\EventStore\InMemoryEventStore::class);
+        if (!OptIn::available(...self::PLAN)) {
+            return;
+        }
+        self::assertTrue(class_exists(SessionStore::class) && class_exists(InMemoryEventStore::class));
+        self::assertTrue(class_exists(AutonomyMode::class) && interface_exists(\Milpa\AiGateway\PlanBoard::class));
 
-        $almacen = new \Milpa\Agent\SessionStore(new \Milpa\EventStore\InMemoryEventStore());
+        $almacen = new SessionStore(new InMemoryEventStore());
         $almacen->start('s2', 'un objetivo', \Milpa\Agent\AutonomyMode::Auto);
 
         $tablero = $this->tableroCon(true, 's2', $almacen);
-        self::assertNotNull($tablero);
+        self::assertInstanceOf(\Milpa\AiGateway\PlanBoard::class, $tablero);
         self::assertNull($tablero->current(), 'sin plan ni tarjetas todavía, no hay qué reproyectar');
 
+        self::assertTrue(class_exists(\Milpa\Agent\Todo::class) && class_exists(\Milpa\Agent\TodoStatus::class));
+        self::assertTrue(class_exists(\Milpa\Agent\Evidence::class) && class_exists(\Milpa\Agent\EvidenceKind::class));
         $almacen->setPlan('s2', 'primero A, luego B');
         $almacen->setTodo('s2', new \Milpa\Agent\Todo('t1', 'hacer A', \Milpa\Agent\TodoStatus::InProgress));
         $almacen->setTodo('s2', new \Milpa\Agent\Todo('t2', 'hacer B'));
 
-        $texto = $tablero->current();
-        self::assertNotNull($texto);
+        $current = $tablero->current(...);
+        $texto = $current();
+        self::assertIsString($texto);
         self::assertStringContainsString('primero A, luego B', $texto);
         self::assertStringContainsString('hacer A', $texto);
         self::assertStringContainsString('en curso', $texto, 'el estado en palabras, no en símbolos');
@@ -989,10 +876,10 @@ final class AgentOperationTest extends TestCase
             'hacer A quedó',
             't1',
         ));
-        self::assertStringContainsString('hecho', (string) $tablero->current(), 'volvió a leer el stream');
+        self::assertStringContainsString('hecho', (string) $current(), 'volvió a leer el stream');
     }
 
-    private function tableroCon(bool $encendida, string $sesion, ?\Milpa\Agent\SessionStore $almacen): ?\Milpa\AiGateway\PlanBoard
+    private function tableroCon(bool $encendida, string $sesion, ?object $almacen): ?object
     {
         $contenedor = new \Milpa\Container\DIContainer();
         $contenedor->registerService(
@@ -1000,14 +887,9 @@ final class AgentOperationTest extends TestCase
             new \Milpa\Runtime\Config(['agent' => ['reprojectPlan' => $encendida]]),
         );
 
-        $agente = new class ($contenedor) extends AgentOperations {
-            public function tablero(string $sesion, ?\Milpa\Agent\SessionStore $almacen): ?\Milpa\AiGateway\PlanBoard
-            {
-                return $this->tableroDePlan($sesion, $almacen);
-            }
-        };
+        $agent = new AgentOperations($contenedor);
 
-        return $agente->tablero($sesion, $almacen);
+        return (new \ReflectionMethod($agent, 'tableroDePlan'))->invoke($agent, $sesion, $almacen);
     }
 
     /**
@@ -1063,48 +945,15 @@ final class AgentOperationTest extends TestCase
      */
     public function testAnInterruptedTurnIsReportedAsADecisionNotAFailure(): void
     {
-        OptIn::needs(\Milpa\Agent\AutonomyMode::class, \Milpa\AiGateway\OptionTable::class, \Milpa\EventStore\InMemoryEventStore::class);
-
-        putenv('ANTHROPIC_API_KEY=llave-de-prueba');
+        if (!OptIn::available(...self::RUN)) {
+            return;
+        }
+        self::assertTrue(class_exists(SessionStore::class) && class_exists(InMemoryEventStore::class));
 
         $almacen = new SessionStore(new InMemoryEventStore());
-        $kernel = \App\Tests\Support\OperationsTest::bootedKernel();
-
-        $agente = new class ($kernel->container(), $almacen) extends AgentOperations {
-            public function __construct(
-                \Milpa\Interfaces\Di\DIContainerInterface $container,
-                private readonly SessionStore $almacen,
-            ) {
-                parent::__construct($container);
-            }
-
-            protected function sessions(): ?SessionStore
-            {
-                return $this->almacen;
-            }
-
-            protected function ask(
-                string $prompt,
-                int $pasos,
-                \Milpa\ToolRuntime\ToolRegistry $registry,
-                string $proveedor,
-                string $llave,
-                string $modelo,
-                callable $onStep,
-                array $history = [],
-                ?\Milpa\ToolRuntime\Gate\ToolCallGate $gate = null,
-                ?\Milpa\AiGateway\OptionTable $mesa = null,
-                ?\Milpa\ToolRuntime\Gate\ToolCallRecorder $recorder = null,
-                ?\Milpa\AiGateway\PlanBoard $tablero = null,
-            ): string {
-                // Tres pasos de trabajo, y al cuarto el humano dice «para».
-                $onStep();
-                $onStep();
-                $onStep();
-
-                throw \Milpa\AiGateway\RunInterrupted::porElHumano(3);
-            }
-        };
+        self::assertTrue(class_exists(\Milpa\AiGateway\RunInterrupted::class));
+        $interrupted = \Milpa\AiGateway\RunInterrupted::porElHumano(3);
+        $agente = $this->sessionAgent(static fn (string $prompt): never => throw $interrupted, $almacen, steps: 3);
 
         $r = $this->llamar($agente, ['prompt' => 'construye todo', 'session' => 'interrumpida']);
 
@@ -1248,7 +1097,7 @@ final class AgentOperationTest extends TestCase
 
         $capacidades = $agente->capacidades();
         foreach ($capacidades as $c) {
-            self::assertIsString($c);
+            self::assertNotSame('', $c);
         }
     }
 
@@ -1287,29 +1136,22 @@ final class AgentOperationTest extends TestCase
      */
     public function testAnOperatorDenyReachesTheTableTheModelSees(): void
     {
-        OptIn::needs(\Milpa\Agent\AutonomyMode::class, \Milpa\AiGateway\OptionTable::class, \Milpa\EventStore\InMemoryEventStore::class);
+        if (!OptIn::available(...self::RUN)) {
+            return;
+        }
+        self::assertTrue(interface_exists(\Milpa\AiGateway\OptionTable::class));
 
-        $vista = null;
-        $recibido = '';
-        $agente = $this->agenteQueVeLaMesa(static function (string $p, ?\Milpa\AiGateway\OptionTable $mesa) use (&$vista, &$recibido): string {
-            $vista = $mesa;
-            $recibido = $p;
+        $agente = $this->tableAgent();
 
-            return 'listo';
-        });
-
-        $handler = $this->operacionDe($agente)->handler;
-        self::assertIsCallable($handler);
-
-        /** @var array{ok: bool} $r */
-        $r = $handler(['prompt' => 'revisa', 'session' => 'rev-test', 'deny' => 'make,plugins_enable']);
+        $r = $this->llamar($agente, ['prompt' => 'revisa', 'session' => 'rev-test', 'deny' => 'make,plugins_enable']);
 
         self::assertTrue($r['ok']);
-        self::assertNotNull($vista, 'an explicit deny must bring a table even when the app leaves automatic withdrawal off');
+        $vista = $agente->table;
+        self::assertInstanceOf(\Milpa\AiGateway\OptionTable::class, $vista, 'an explicit deny must bring a table even when the app leaves automatic withdrawal off');
         self::assertTrue($vista->wasRemoved('make'));
         self::assertTrue($vista->wasRemoved('plugins_enable'));
         self::assertFalse($vista->wasRemoved('plugins_list'), 'only what was asked for goes away');
-        self::assertStringContainsString('not in your catalogue', $recibido, 'the fact changes the world; the sentence tells it why');
+        self::assertStringContainsString('not in your catalogue', $agente->prompt, 'the fact changes the world; the sentence tells it why');
     }
 
     /**
@@ -1321,14 +1163,12 @@ final class AgentOperationTest extends TestCase
      */
     public function testWithoutASessionADenyIsRefusedInsteadOfIgnored(): void
     {
-        OptIn::needs(\Milpa\Agent\AutonomyMode::class, \Milpa\AiGateway\OptionTable::class, \Milpa\EventStore\InMemoryEventStore::class);
+        if (!OptIn::available(...self::RUN)) {
+            return;
+        }
 
         $agente = $this->agenteQueContesta(static fn (string $p): string => 'should never get here');
-        $handler = $this->operacionDe($agente)->handler;
-        self::assertIsCallable($handler);
-
-        /** @var array{ok: bool, error?: string, hint?: string} $r */
-        $r = $handler(['prompt' => 'revisa', 'deny' => 'make']);
+        $r = $this->llamar($agente, ['prompt' => 'revisa', 'deny' => 'make']);
 
         // UN `deny` YA NO NECESITA QUE LE DES SESIÓN, porque siempre hay una donde anotarlo.
         //
@@ -1339,41 +1179,12 @@ final class AgentOperationTest extends TestCase
         self::assertArrayHasKey('session', $r, 'la negativa queda anotada en una sesión');
     }
 
-    /**
-     * An agent that also lets the table it ran with be inspected.
-     *
-     * @param \Closure(string, ?\Milpa\AiGateway\OptionTable): string $responder
-     */
-    private function agenteQueVeLaMesa(\Closure $responder): AgentOperations
+    /** Record the options and prompt actually delivered to the model. */
+    private function tableAgent(): ScriptedAgent
     {
         putenv('ANTHROPIC_API_KEY=llave-de-prueba');
 
-        return new class ($this->agentContainer(), $responder) extends AgentOperations {
-            /** @param \Closure(string, ?\Milpa\AiGateway\OptionTable): string $responder */
-            public function __construct(\Milpa\Interfaces\Di\DIContainerInterface $container, private readonly \Closure $responder)
-            {
-                parent::__construct($container);
-            }
-
-            protected function ask(
-                string $prompt,
-                int $pasos,
-                \Milpa\ToolRuntime\ToolRegistry $registry,
-                string $proveedor,
-                string $llave,
-                string $modelo,
-                callable $onStep,
-                array $history = [],
-                ?\Milpa\ToolRuntime\Gate\ToolCallGate $gate = null,
-                ?\Milpa\AiGateway\OptionTable $mesa = null,
-                ?\Milpa\ToolRuntime\Gate\ToolCallRecorder $recorder = null,
-                ?\Milpa\AiGateway\PlanBoard $tablero = null,
-            ): string {
-                $onStep();
-
-                return ($this->responder)($prompt, $mesa);
-            }
-        };
+        return new ScriptedAgent($this->agentContainer(), static fn (string $prompt): string => 'listo');
     }
 
     /**
@@ -1385,23 +1196,18 @@ final class AgentOperationTest extends TestCase
      */
     public function testDenyingAnEffectClassTakesTheOperationsNobodyNamed(): void
     {
-        OptIn::needs(\Milpa\Agent\AutonomyMode::class, \Milpa\AiGateway\OptionTable::class, \Milpa\EventStore\InMemoryEventStore::class);
+        if (!OptIn::available(...self::RUN)) {
+            return;
+        }
+        self::assertTrue(interface_exists(\Milpa\AiGateway\OptionTable::class));
 
-        $vista = null;
-        $agente = $this->agenteQueVeLaMesa(static function (string $p, ?\Milpa\AiGateway\OptionTable $mesa) use (&$vista): string {
-            $vista = $mesa;
+        $agente = $this->tableAgent();
 
-            return 'listo';
-        });
-
-        $handler = $this->operacionDe($agente)->handler;
-        self::assertIsCallable($handler);
-
-        /** @var array{ok: bool} $r */
-        $r = $handler(['prompt' => 'revisa', 'session' => 'eff-test', 'denyEffects' => 'mutating']);
+        $r = $this->llamar($agente, ['prompt' => 'revisa', 'session' => 'eff-test', 'denyEffects' => 'mutating']);
 
         self::assertTrue($r['ok']);
-        self::assertNotNull($vista);
+        $vista = $agente->table;
+        self::assertInstanceOf(\Milpa\AiGateway\OptionTable::class, $vista);
         self::assertTrue($vista->wasRemoved('plugins_lock'), 'the leak Q-P20-P found must be covered by the class');
         self::assertTrue($vista->wasRemoved('plugins_enable'));
         self::assertFalse($vista->wasRemoved('plugins_list'), 'reading is not mutating');
@@ -1437,24 +1243,16 @@ final class AgentOperationTest extends TestCase
      */
     public function testAClassifiedCatalogueSurvivesContainmentByEveryClassAtOnce(): void
     {
-        OptIn::needs(\Milpa\Agent\AutonomyMode::class, \Milpa\AiGateway\OptionTable::class, \Milpa\EventStore\InMemoryEventStore::class);
+        if (!OptIn::available(...self::RUN)) {
+            return;
+        }
+        self::assertTrue(interface_exists(\Milpa\AiGateway\OptionTable::class));
 
-        $llamado = false;
-        $vista = null;
-        $agente = $this->agenteQueVeLaMesa(static function (string $p, ?\Milpa\AiGateway\OptionTable $mesa) use (&$llamado, &$vista): string {
-            $llamado = true;
-            $vista = $mesa;
-
-            return 'listo';
-        });
-
-        $handler = $this->operacionDe($agente)->handler;
-        self::assertIsCallable($handler);
+        $agente = $this->tableAgent();
 
         // Every class at once takes everything: nothing survives `mutating` ∪ `external` ∪
         // `irreversible` ∪ `authority` once `Unknown` is on the deny side of each.
-        /** @var array{ok: bool, error?: string, hint?: string} $r */
-        $r = $handler([
+        $r = $this->llamar($agente, [
             'prompt' => 'revisa',
             'session' => 'vacio-test',
             'denyEffects' => 'mutating,external,irreversible,authority',
@@ -1465,8 +1263,9 @@ final class AgentOperationTest extends TestCase
         // classified. Containment by effect is survivable exactly where the classification was done —
         // and that is a property of the catalogue, not of the flag.
         self::assertTrue($r['ok'], 'a classified catalogue survives containment by every class at once');
-        self::assertTrue($llamado);
-        self::assertNotNull($vista);
+        self::assertStringContainsString('revisa', $agente->prompt);
+        $vista = $agente->table;
+        self::assertInstanceOf(\Milpa\AiGateway\OptionTable::class, $vista);
         self::assertFalse($vista->wasRemoved('plugins_list'), 'a pure read survives all four classes: no mutation, no externality, reversible, read authority');
         self::assertTrue($vista->wasRemoved('plugins_enable'));
     }

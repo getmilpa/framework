@@ -84,8 +84,6 @@ final class ConsentDemandsIdentityAtBootTest extends TestCase
                 scopes: ['some:scope'],
             ),
         ], hayPolitica: true);
-
-        self::assertTrue(true, 'no refusal: the policy has a rule to apply');
     }
 
     /** A scope alone still counts, as it always did — this widened the rule, it did not replace it. */
@@ -134,8 +132,6 @@ final class ConsentDemandsIdentityAtBootTest extends TestCase
                 ),
             ),
         ], hayPolitica: false);
-
-        self::assertTrue(true, 'no refusal: nothing to protect, and it said so');
     }
 
     private function consenting(string $name): Operation
@@ -154,7 +150,7 @@ final class ConsentDemandsIdentityAtBootTest extends TestCase
     private function assertGuarded(array $exposed, bool $hayPolitica): void
     {
         $method = new \ReflectionMethod(OperationsHttpPlugin::class, 'assertGuarded');
-        $method->invoke($this->plugin(), $exposed, $hayPolitica);
+        self::assertNull($method->invoke($this->plugin(), $exposed, $hayPolitica));
     }
 
     private function plugin(): OperationsHttpPlugin

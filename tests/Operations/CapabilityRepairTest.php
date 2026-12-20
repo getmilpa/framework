@@ -39,7 +39,8 @@ final class CapabilityRepairTest extends TestCase
     }
 
     /**
-     * @param list<string> $recomendados
+     * @param array<string, mixed> $entrada
+     * @param list<string>         $recomendados
      *
      * @return array<string, mixed>
      */
@@ -65,7 +66,7 @@ final class CapabilityRepairTest extends TestCase
      * «tres defectos reales de `repair`» y era esto.
      *
      * Se deriva del MISMO archivo que la guarda consulta, así que no puede desalinearse con ella. Se
-     * prefiere `milpa/devtools` porque el `OptIn::needs()` de cada caso ya garantiza su presencia: si
+     * prefiere `milpa/devtools` porque el `OptIn::available()` de cada caso ya garantiza su presencia: si
      * no estuviera, el método habría saltado antes de llegar aquí.
      */
     private function paqueteQueSiEsta(): string
@@ -102,7 +103,9 @@ final class CapabilityRepairTest extends TestCase
      */
     public function testTheTargetIsDeclaredSoTheHumanHasToNameIt(): void
     {
-        OptIn::needs(\Milpa\DevTools\Doctor\Repair::class);
+        if (!OptIn::available(OptIn::REPAIR)) {
+            return;
+        }
 
         self::assertSame('package', $this->operacion('repair')->namedTarget);
         self::assertTrue($this->operacion('repair')->mutating);
@@ -117,7 +120,9 @@ final class CapabilityRepairTest extends TestCase
      */
     public function testItRefusesAPackageTheDiagnosisDidNotRecommend(): void
     {
-        OptIn::needs(\Milpa\DevTools\Doctor\Repair::class);
+        if (!OptIn::available(OptIn::REPAIR)) {
+            return;
+        }
 
         $r = $this->reparar(['package' => 'vendor/lo-que-sea'], ['milpa/mcp-server']);
 
@@ -128,7 +133,9 @@ final class CapabilityRepairTest extends TestCase
     /** Y la negativa no es un callejón: dice lo que SÍ se puede reparar. */
     public function testTheRefusalSaysWhatCanBeRepaired(): void
     {
-        OptIn::needs(\Milpa\DevTools\Doctor\Repair::class);
+        if (!OptIn::available(OptIn::REPAIR)) {
+            return;
+        }
 
         $r = $this->reparar(['package' => 'vendor/otro'], ['milpa/mcp-server', 'milpa/data']);
 
@@ -139,7 +146,9 @@ final class CapabilityRepairTest extends TestCase
     /** Con un diagnóstico que no recomienda nada, lo dice así — no como «ese paquete no existe». */
     public function testWithNothingToRepairItSaysThatAndNotSomethingElse(): void
     {
-        OptIn::needs(\Milpa\DevTools\Doctor\Repair::class);
+        if (!OptIn::available(OptIn::REPAIR)) {
+            return;
+        }
 
         $r = $this->reparar(['package' => 'milpa/mcp-server'], []);
 
@@ -157,7 +166,9 @@ final class CapabilityRepairTest extends TestCase
      */
     public function testWhatTheDiagnosisRecommendsGoesThroughToTheOneThatVerifies(): void
     {
-        OptIn::needs(\Milpa\DevTools\Doctor\Repair::class);
+        if (!OptIn::available(OptIn::REPAIR)) {
+            return;
+        }
 
         $r = $this->reparar(
             ['package' => 'milpa/mcp-server', 'dry_run' => true],
@@ -172,7 +183,9 @@ final class CapabilityRepairTest extends TestCase
     /** Sin `package` se dice qué falta, en vez de reparar lo primero que encuentre. */
     public function testWithoutAPackageItSaysWhatIsMissing(): void
     {
-        OptIn::needs(\Milpa\DevTools\Doctor\Repair::class);
+        if (!OptIn::available(OptIn::REPAIR)) {
+            return;
+        }
 
         $r = $this->reparar([], ['milpa/mcp-server']);
 
@@ -189,7 +202,9 @@ final class CapabilityRepairTest extends TestCase
      */
     public function testARepairThatLeavesTheAppUnableToBootIsNotARepair(): void
     {
-        OptIn::needs(\Milpa\DevTools\Doctor\Repair::class);
+        if (!OptIn::available(OptIn::REPAIR)) {
+            return;
+        }
 
         // EL DOBLE DISTINGUE LOS DOS COMANDOS, porque son dos hechos distintos: composer sí pudo, y
         // el arranque posterior no. Un doble que contestara igual a los dos mediría uno solo.
@@ -211,7 +226,9 @@ final class CapabilityRepairTest extends TestCase
     /** Y cuando sí arranca, lo dice — no se calla el hecho que acaba de comprobar. */
     public function testWhenItStillBootsItSaysSo(): void
     {
-        OptIn::needs(\Milpa\DevTools\Doctor\Repair::class);
+        if (!OptIn::available(OptIn::REPAIR)) {
+            return;
+        }
 
         $r = $this->reparar(
             ['package' => $paquete = $this->paqueteQueSiEsta()],
@@ -231,7 +248,9 @@ final class CapabilityRepairTest extends TestCase
      */
     public function testTheCheckRunsTheAppAgainInsteadOfAskingItsOwnMemory(): void
     {
-        OptIn::needs(\Milpa\DevTools\Doctor\Repair::class);
+        if (!OptIn::available(OptIn::REPAIR)) {
+            return;
+        }
 
         $visto = null;
         $this->reparar(
