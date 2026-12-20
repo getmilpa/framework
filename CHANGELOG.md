@@ -1,6 +1,13 @@
 # Changelog
 
 
+## [0.59.3](https://github.com/getmilpa/framework/compare/v0.59.2...v0.59.3) (2026-12-20)
+
+
+### Bug Fixes
+
+* **framework:** keep the test suite from writing to the installed application ([#197](https://github.com/getmilpa/framework/issues/197)) ([25c9e99](https://github.com/getmilpa/framework/commit/25c9e991a0d30892c4e5bea8a6b0c1deb5d800eb))
+
 ## [0.59.2](https://github.com/getmilpa/framework/compare/v0.59.1...v0.59.2) (2026-12-18)
 
 ### Bug Fixes
