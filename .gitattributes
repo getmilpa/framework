@@ -1,0 +1,16 @@
+# Dist archives (GitHub source tarballs and Packagist create-project) omit
+# maintainer-only files. A new house keeps the application, its tests, and
+# tools/stamp-framework.php.
+/.gitattributes export-ignore
+/.githooks export-ignore
+/.github export-ignore
+/scripts export-ignore
+/CHANGELOG.md export-ignore
+/CODE_OF_CONDUCT.md export-ignore
+/CONTRIBUTING.md export-ignore
+/SECURITY.md export-ignore
+/UPGRADING.md export-ignore
+/tools/boot-proof.sh export-ignore
+/tools/coverage-floor.php export-ignore
+/tools/verify-attribution.php export-ignore
+/tests/Framework/SkeletonDistributionTest.php export-ignore

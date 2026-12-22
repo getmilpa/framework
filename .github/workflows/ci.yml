@@ -114,6 +114,29 @@ jobs:
           # skeleton's config reads too.
           vendor/bin/phpstan analyse --no-progress --memory-limit=1G
 
+      # Packagist create-project downloads GitHub's dist archive, which honours export-ignore.
+      # Prove that archive is a clean house: no maintainer workflows, stamp still runs, suite is green.
+      - name: Dist archive is a clean house
+        run: |
+          set -euo pipefail
+          export_app="$RUNNER_TEMP/milpa-framework-export"
+          mkdir -p "$export_app"
+          git archive --format=tar HEAD | tar -x -C "$export_app"
+          for absent in .github .githooks scripts CHANGELOG.md tools/boot-proof.sh tools/coverage-floor.php tools/verify-attribution.php tests/Framework/SkeletonDistributionTest.php; do
+            if [ -e "$export_app/$absent" ]; then
+              echo "::error::exported archive still contains $absent"
+              exit 1
+            fi
+          done
+          for present in composer.json .milpa/framework.json tools/stamp-framework.php bin/coa public/index.php; do
+            test -e "$export_app/$present"
+          done
+          cd "$export_app"
+          composer install --no-interaction --no-progress --prefer-dist
+          php tools/stamp-framework.php
+          vendor/bin/phpunit --fail-on-warning --fail-on-phpunit-warning
+          vendor/bin/phpstan analyse --no-progress --memory-limit=1G
+
       # Y LA CARA COMPLETA. Los opt-in se instalan AQUI y no en require-dev: `create-project` instala
       # los dev, asi que ponerlos ahi haria que toda app naciera con los seis puestos — el corte seria
       # invisible justo donde importa.
