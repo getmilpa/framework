@@ -70,8 +70,9 @@ $root = \dirname(__DIR__);
 
 // Without the runtime that knows its definition, a long-lived kernel would be exactly the stale one
 // measured in 1035. Then this worker boots per request instead: slower, never wrong.
-$knowsItsDefinition = class_exists(KernelDefinition::class);
-if (!$knowsItsDefinition) {
+// Fingerprint before boot so a write during boot is detected.
+$definition = class_exists(KernelDefinition::class) ? KernelDefinition::before($root) : null;
+if ($definition === null) {
     error_log('[milpa] public/worker.php: milpa/app-runtime has no KernelDefinition (it needs 0.196 or later); booting per request.');
 }
 
@@ -100,12 +101,10 @@ $boot = static function () use ($root, &$debug): array {
     $boot['container']->registerService(Kernel::class, $kernel);
     $psr17 = new Psr17Factory();
 
-    return [$kernel, $psr17, new RequestHandler($kernel, $psr17, HttpMiddlewareConfig::fromRoot($root)), new ExceptionMiddleware($psr17, $logger, (bool) ($config['app']['debug'] ?? false))];
+    return [$kernel, $psr17, new RequestHandler($kernel, $psr17, HttpMiddlewareConfig::fromRoot($root)), new ExceptionMiddleware($psr17, $logger, $debug)];
 };
 
-// Fingerprint BEFORE booting: a write that lands while the kernel boots reads as a change.
-$definition = $knowsItsDefinition ? KernelDefinition::before($root) : null;
-$booted = $knowsItsDefinition ? $boot() : null;
+$booted = $definition === null ? null : $boot();
 // And take in what the boot INCLUDED now, not at the first request: a worker that sits idle while a
 // promotion rewrites `config/plugins.php` would otherwise record the new content as what it read, and
 // answer 404 for the promoted plugin without knowing it is stale (greenhouse evidence/1038, m3b). A
@@ -148,16 +147,7 @@ $handle = static function () use (&$booted, &$stale, &$broken, &$debug, $boot, $
         return;
     }
 
-    $response = $failures->process($request, new class ($kernel, $handler) implements \Psr\Http\Server\RequestHandlerInterface {
-        public function __construct(private readonly Kernel $kernel, private readonly RequestHandler $handler)
-        {
-        }
-
-        public function handle(\Psr\Http\Message\ServerRequestInterface $request): \Psr\Http\Message\ResponseInterface
-        {
-            return IdentityChain::fromContainer($this->kernel->container())->handle($request, $this->handler);
-        }
-    });
+    $response = $failures->process($request, IdentityChain::around($kernel->container(), $handler));
     (new ResponseEmitter())->emit($response);
 
     $stale = $definition?->staleBecause();

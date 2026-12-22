@@ -133,21 +133,7 @@ $handler = new RequestHandler($kernel, $psr17, HttpMiddlewareConfig::fromRoot($r
 // log for is worse than one that says nothing — it sends whoever reads it looking for a file.
 $failures = new ExceptionMiddleware($psr17, $logger, (bool) ($config['app']['debug'] ?? false));
 
-$response = $failures->process(
-    $request,
-    new class ($kernel, $handler) implements \Psr\Http\Server\RequestHandlerInterface {
-        public function __construct(
-            private readonly Kernel $kernel,
-            private readonly RequestHandler $handler,
-        ) {
-        }
-
-        public function handle(\Psr\Http\Message\ServerRequestInterface $request): \Psr\Http\Message\ResponseInterface
-        {
-            return IdentityChain::fromContainer($this->kernel->container())->handle($request, $this->handler);
-        }
-    },
-);
+$response = $failures->process($request, IdentityChain::around($kernel->container(), $handler));
 
 // La emisión vive en `ResponseEmitter`: manda status + headers y luego el cuerpo. Si el cuerpo es un
 // `CallbackStream` lo STREAMEA (vence el output buffering y corre el callback), así una operación puede

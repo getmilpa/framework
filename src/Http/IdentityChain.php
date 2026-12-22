@@ -137,6 +137,25 @@ final class IdentityChain
     }
 
     /**
+     * Resolve the principals inside ExceptionMiddleware on every request, even on a warm worker.
+     */
+    public static function around(DIContainerInterface $container, RequestHandlerInterface $next): RequestHandlerInterface
+    {
+        return new class ($container, $next) implements RequestHandlerInterface {
+            public function __construct(
+                private readonly DIContainerInterface $container,
+                private readonly RequestHandlerInterface $next,
+            ) {
+            }
+
+            public function handle(ServerRequestInterface $request): ResponseInterface
+            {
+                return IdentityChain::fromContainer($this->container)->handle($request, $this->next);
+            }
+        };
+    }
+
+    /**
      * Run the request through every principal and then into `$handler`.
      *
      * Composed by folding from the innermost out: each middleware receives, as its `$handler`, the rest
