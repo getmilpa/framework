@@ -52,15 +52,9 @@ use Psr\Http\Server\RequestHandlerInterface;
 final class IdentityChain
 {
     /**
-     * The container name the passkey door registers its session middleware under —
-     * `Milpa\AppRuntime\Web\PasskeySessionMiddleware` (milpa/app-runtime ≥ 0.120).
-     *
-     * Spelled as a string, not `::class`, because this skeleton's floor is `milpa/app-runtime >=0.4`:
-     * a class constant on a class the installed version does not ship is fine at runtime, but a static
-     * analyser cannot resolve it. Raise the floor past 0.120 and this may become the constant. The
-     * Bearer slot's two symbols are opt-in too (`milpa/auth`), and are guarded the way `config/boot.php`
-     * guards its own — `interface_exists` / `class_exists`, which is how the same analyser learns on a
-     * bare app that they are optional rather than missing.
+     * PasskeyPlugin registers the session middleware under this name. The runtime ships the class,
+     * but a new house can still lack milpa/auth. Check the optional interface before resolving
+     * this service so that the container only loads the middleware when its contract is present.
      */
     public const PASSKEY_SESSION = 'Milpa\\AppRuntime\\Web\\PasskeySessionMiddleware';
 
