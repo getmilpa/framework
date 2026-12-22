@@ -1,6 +1,13 @@
 # Changelog
 
 
+## [0.60.0](https://github.com/getmilpa/framework/compare/v0.59.3...v0.60.0) (2026-12-22)
+
+
+### Features
+
+* **framework:** boot HTTP through AppKernel and document MCP ([#200](https://github.com/getmilpa/framework/issues/200)) ([aac71d4](https://github.com/getmilpa/framework/commit/aac71d48b94b7bc7816b8472ccaece5722fb6582))
+
 ## [0.59.3](https://github.com/getmilpa/framework/compare/v0.59.2...v0.59.3) (2026-12-20)
 
 
