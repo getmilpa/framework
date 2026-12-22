@@ -75,6 +75,47 @@ the package brings in `config/operations.php` and `config/plugins.php`. A bare `
 does the first, so the house holds the code and does not offer it. Read those two files in a diff:
 they are the record of what this house runs.
 
+### Connect an external MCP client
+
+Enable the MCP server, identity and the token store. Skip the capabilities you already have.
+In a house with enrolled identities, have a maintainer authorized to mint tokens sign
+`token:new` with their enrolled key. The client's `plugins:read` scope cannot mint a token.
+
+```bash
+php bin/coa capabilities:enable milpa/mcp-server --sign
+php bin/coa capabilities:enable milpa/auth --sign
+php bin/coa capabilities:enable milpa/data --sign
+php bin/coa operation:contract plugins:list
+php bin/coa token:new --actor=plugin-reader --scopes='["plugins:read"]' --sign
+```
+
+The contract names the scope needed to list plugins. The terminal shows the token once.
+Put it in your client's secret store and pass it as `MILPA_TOKEN` only to the server process.
+Never commit the value. Use `php bin/coa token:list` to find its ID and revoke it with
+`php bin/coa token:revoke --id=ID --sign` when you are done. Replace `ID` with the listed value.
+
+For a client that expands environment variables in `.mcp.json` and starts in the house's root,
+use this configuration. If it starts elsewhere, give it the full path to `bin/coa`.
+
+```json
+{
+  "mcpServers": {
+    "house": {
+      "command": "php",
+      "args": ["bin/coa", "mcp"],
+      "env": { "MILPA_TOKEN": "${MILPA_TOKEN}" }
+    }
+  }
+}
+```
+
+If your client does not expand placeholders, use its secret injection setting for `env.MILPA_TOKEN`.
+Restart the client and call `plugins_list` over stdio. A verified token grants only its scopes.
+In an enrolled house, a lasting change without a verified identity fails with
+`UNSIGNED_LASTING_CHANGE`. An operation that demands your consent fails with
+`CONSENT_NEEDS_SIGNATURE` even with a token. Check `meta.code` in the tool result.
+Review the command in `meta.sign` and run it yourself in the terminal only if you agree.
+
 ## 6. Plugins and routes
 
 With devtools on, scaffold a plugin with a route, register it so the kernel boots it, and serve it:
@@ -94,6 +135,36 @@ is backed by an entity — a route that returns one needs `--returns=page` and a
 `http://localhost:8000/` until you stop it with Ctrl-C. `make` verifies what it writes before it lands.
 `plugins:register` adds the class to `config/plugins.php`, which is a list rather than a scan, so what boots
 is always a versioned decision.
+
+### Run a worker of your own
+
+Save this as `bin/check-plugins.php`. It boots the house once and reads one plugin name per line.
+
+```php
+<?php
+
+use Milpa\AppRuntime\Support\AppKernel;
+use Milpa\Runtime\Config;
+
+$root = dirname(__DIR__);
+require $root . '/vendor/autoload.php';
+
+$kernel = AppKernel::boot($root);
+$config = $kernel->container()->get(Config::class);
+while (($line = fgets(STDIN)) !== false) {
+    $name = trim($line);
+    $state = in_array($name, $kernel->bootedPluginNames(), true) ? 'on' : 'off';
+    echo $config->get('app.name'), ' / ', $name, ' = ', $state, PHP_EOL;
+}
+```
+
+```bash
+printf 'HelloPlugin\nMissing\n' | php bin/check-plugins.php
+```
+
+On a new house you get `HelloPlugin = on` and `Missing = off`. Resolve your own services through
+the same container. `AppKernel` applies the machine settings and then the secrets, so keep the
+full configuration out of logs. Restart the process when code, plugins or settings change.
 
 ## 7. The agent, and how it asks
 

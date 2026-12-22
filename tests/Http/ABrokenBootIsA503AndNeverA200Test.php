@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Http;
 
+use Milpa\AppRuntime\Config\MachineOverlay;
 use Milpa\AppRuntime\Support\KernelDefinition;
 
 /**
@@ -49,6 +50,17 @@ final class ABrokenBootIsA503AndNeverA200Test extends IsolatedHttpTestCase
             self::assertSame(503, $status, $body);
             self::assertSame(KernelDefinition::HIDDEN_REASON, $headers['milpa-house-does-not-boot'] ?? null, 'not in debug: no reason');
             self::assertSame($generic, $body);
+            self::assertSame('no-store', $headers['cache-control'] ?? null);
+
+            // A governed setting must reach the watch before config/boot.php can throw.
+            $overlay = $this->root . MachineOverlay::RUTA;
+            file_put_contents($overlay, '{"app":{"debug":true}}');
+            [$status, $body, $headers] = $this->get($port);
+            self::assertSame(503, $status, $body);
+            self::assertSame('RuntimeException: broken on purpose', $headers['milpa-house-does-not-boot'] ?? null);
+            self::assertStringContainsString('broken on purpose', $body);
+            self::assertStringNotContainsString($this->root, $body);
+            unlink($overlay);
 
             file_put_contents($this->root . '/config/app.php', $debug(true));
             [$status, $body, $headers] = $this->get($port);

@@ -55,57 +55,39 @@ declare(strict_types=1);
 
 use App\Http\HttpMiddlewareConfig;
 use App\Http\IdentityChain;
+use App\Http\IncomingRequestFactory;
+use Milpa\AppRuntime\Support\AppKernel;
 use Milpa\AppRuntime\Support\KernelDefinition;
 use Milpa\Runtime\Http\ExceptionMiddleware;
 use Milpa\Runtime\Http\RequestHandler;
 use Milpa\Runtime\Http\ResponseEmitter;
-use Milpa\Runtime\Kernel;
 use Milpa\Runtime\Observability\ErrorLogLogger;
 use Nyholm\Psr7\Factory\Psr17Factory;
-use Nyholm\Psr7Server\ServerRequestCreator;
 
 require __DIR__ . '/../vendor/autoload.php';
 
 $root = \dirname(__DIR__);
 
-// Without the runtime that knows its definition, a long-lived kernel would be exactly the stale one
-// measured in 1035. Then this worker boots per request instead: slower, never wrong.
-$knowsItsDefinition = class_exists(KernelDefinition::class);
-if (!$knowsItsDefinition) {
-    error_log('[milpa] public/worker.php: milpa/app-runtime has no KernelDefinition (it needs 0.196 or later); booting per request.');
+// Fingerprint before boot. If the definition cannot load, boot per request
+// so a worker never keeps a kernel it cannot check for changes (0505).
+$definition = class_exists(KernelDefinition::class) ? KernelDefinition::before($root) : null;
+if ($definition === null) {
+    error_log('[milpa] public/worker.php: KernelDefinition unavailable; booting per request.');
 }
 
-// The same boot as `public/index.php` — read that file for why each line is there.
-$debug = false; // the house's `app.debug`, once a boot read it: whether a 503 says WHY (decisions/0512, Rod 2026-09-29)
+// A stale worker uses the debug policy of the house it booted (0512).
+$debug = false;
 $boot = static function () use ($root, &$debug): array {
-    /** @var array{container: \Milpa\Interfaces\Di\DIContainerInterface, plugins: list<class-string>} $boot */
-    $boot = require $root . '/config/boot.php';
-    /** @var array<string, mixed> $config */
-    $config = require $root . '/config/app.php';
-    if (class_exists(\Milpa\AppRuntime\Config\MachineOverlay::class)) {
-        $config = \Milpa\AppRuntime\Config\MachineOverlay::sobre($config, $root);
-    }
-    if (class_exists(\Milpa\AppRuntime\Config\SecretOverlay::class)) {
-        $config = \Milpa\AppRuntime\Config\SecretOverlay::sobre($config, $root);
-    }
+    $config = AppKernel::config($root);
     $debug = (bool) ($config['app']['debug'] ?? false);
     $logger = new ErrorLogLogger();
-    $kernel = Kernel::boot([
-        'root' => $root,
-        'plugins' => $boot['plugins'],
-        'config' => $config,
-        'container' => $boot['container'],
-        'logger' => $logger,
-    ]);
-    $boot['container']->registerService(Kernel::class, $kernel);
+    $kernel = AppKernel::boot($root, $logger, $config);
     $psr17 = new Psr17Factory();
 
-    return [$kernel, $psr17, new RequestHandler($kernel, $psr17, HttpMiddlewareConfig::fromRoot($root)), new ExceptionMiddleware($psr17, $logger, (bool) ($config['app']['debug'] ?? false))];
+    return [$kernel, $psr17, new RequestHandler($kernel, $psr17, HttpMiddlewareConfig::fromRoot($root)), new ExceptionMiddleware($psr17, $logger, $debug)];
 };
 
-// Fingerprint BEFORE booting: a write that lands while the kernel boots reads as a change.
-$definition = $knowsItsDefinition ? KernelDefinition::before($root) : null;
-$booted = $knowsItsDefinition ? $boot() : null;
+$booted = $definition === null ? null : $boot();
 // And take in what the boot INCLUDED now, not at the first request: a worker that sits idle while a
 // promotion rewrites `config/plugins.php` would otherwise record the new content as what it read, and
 // answer 404 for the promoted plugin without knowing it is stale (greenhouse evidence/1038, m3b). A
@@ -117,8 +99,6 @@ $broken = null;
 // Whether the stale worker may leave: only for a house that boots. Otherwise the house is BROKEN for this
 // worker: it stays alive (a replacement would die at boot), says why once in the log (and again only when
 // the reason changes), and answers every request with the refusal — never with the old kernel.
-// Every runtime this skeleton resolves can be asked: its floor in composer.json is past the release that
-// brought `nextBootFails()`. No definition at all (the include failed) is the one case that cannot.
 $mayLeave = static function (string $changed) use (&$broken, $definition): bool {
     $why = $definition?->nextBootFails();
     if ($why === null) {
@@ -134,7 +114,7 @@ $mayLeave = static function (string $changed) use (&$broken, $definition): bool 
 
 $handle = static function () use (&$booted, &$stale, &$broken, &$debug, $boot, $definition, $mayLeave): void {
     [$kernel, $psr17, $handler, $failures] = $booted ?? $boot();
-    $request = (new ServerRequestCreator($psr17, $psr17, $psr17, $psr17))->fromGlobals();
+    $request = IncomingRequestFactory::creator($psr17)->fromGlobals();
 
     if ($definition !== null && ($stale = $definition->staleBecause()) !== null) {
         $leave = $mayLeave($stale);
@@ -148,16 +128,7 @@ $handle = static function () use (&$booted, &$stale, &$broken, &$debug, $boot, $
         return;
     }
 
-    $response = $failures->process($request, new class ($kernel, $handler) implements \Psr\Http\Server\RequestHandlerInterface {
-        public function __construct(private readonly Kernel $kernel, private readonly RequestHandler $handler)
-        {
-        }
-
-        public function handle(\Psr\Http\Message\ServerRequestInterface $request): \Psr\Http\Message\ResponseInterface
-        {
-            return IdentityChain::fromContainer($this->kernel->container())->handle($request, $this->handler);
-        }
-    });
+    $response = $failures->process($request, IdentityChain::around($kernel->container(), $handler));
     (new ResponseEmitter())->emit($response);
 
     $stale = $definition?->staleBecause();

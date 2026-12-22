@@ -14,57 +14,26 @@ declare(strict_types=1);
 
 use App\Http\HttpMiddlewareConfig;
 use App\Http\IdentityChain;
+use App\Http\IncomingRequestFactory;
+use Milpa\AppRuntime\Support\AppKernel;
+use Milpa\AppRuntime\Support\BrokenBootAnswer;
 use Milpa\Runtime\Http\ExceptionMiddleware;
 use Milpa\Runtime\Http\RequestHandler;
 use Milpa\Runtime\Http\ResponseEmitter;
-use Milpa\Runtime\Kernel;
 use Milpa\Runtime\Observability\ErrorLogLogger;
 use Nyholm\Psr7\Factory\Psr17Factory;
-use Nyholm\Psr7Server\ServerRequestCreator;
 
 require __DIR__ . '/../vendor/autoload.php';
 
-// Explicit, cwd-independent root: PHP's built-in server chdir()s into the docroot (-t public)
-// for every request, so leaving this to Kernel::boot()'s own auto-detection would still work
-// here (RootResolver falls back to Composer\InstalledVersions, not getcwd(), when it can) but
-// passing it explicitly keeps this entry point honest about where "the app" actually is,
-// exactly like config/boot.php below, which is loaded relative to the same root.
+// The built-in server can change the working directory to public/.
 $root = \dirname(__DIR__);
 
-// A BOOT THAT FAILS IS A 503, NEVER A 200 (greenhouse decisions/0512). Measured on fresh cattle (evidence/1035
-// F1, evidence/1039): when the house did not boot — a plugin whose `boot()` threw, a class missing an interface
-// method — `php -S` and FrankenPHP classic answered HTTP 200 with `Fatal error: … in /home/…` in the body. The
-// boot below runs before `ExceptionMiddleware` exists, and a compile fatal is caught by nobody. So from here to
-// the kernel being in its container, errors are not displayed and output is held; a boot that dies answers
-// `503` and `Milpa-House-Does-Not-Boot` — what the FrankenPHP worker answers (0506). WHY it did not boot (the
-// one-line reason, never an absolute path) is said only when `app.debug` is on; otherwise one generic line (Rod,
-// 2026-09-29). PHP's own log always gets the whole fatal. A runtime older than 0.198 has no watch.
-$watch = class_exists(\Milpa\AppRuntime\Support\BrokenBootAnswer::class) ? \Milpa\AppRuntime\Support\BrokenBootAnswer::watch($root) : null;
-
-/** @var array<string, mixed> $config */
-$config = require $root . '/config/app.php';
-// What the machine wrote through a governed operation (`config:set`) lays over what the human wrote —
-// the same overlay `bin/coa` applies. Without it a consented change reached the terminal and not the
-// browser (greenhouse decisions/0216, point 4).
-if (class_exists(\Milpa\AppRuntime\Config\MachineOverlay::class)) {
-    $config = \Milpa\AppRuntime\Config\MachineOverlay::sobre($config, $root);
-}
-// And the machine's secrets last — the most specific thing anybody declared, and the only one that
-// could not have been declared anywhere else. This file is gitignored: `config/app.php` is the file a
-// person opens and `.milpa/agent.json` travels with the repository, so before this destination existed
-// a credential had to go to git or to a file nothing read (greenhouse decisions/0267).
-if (class_exists(\Milpa\AppRuntime\Config\SecretOverlay::class)) {
-    $config = \Milpa\AppRuntime\Config\SecretOverlay::sobre($config, $root);
-}
-
-// The configuration is read BEFORE `config/boot.php`, so the watch knows `app.debug` before anything that can fail
-// at boot runs — a plugin class that does not compile is loaded there. A configuration that itself fails to load
-// answers the generic 503: an unread `debug` is never read as «on».
+// Watch before reading configuration. A failure here gets the generic 503 (0512).
+// AppKernel::boot loads plugin classes via config/boot.php. Even a compile fatal
+// there must respect the effective debug flag, so pass that same snapshot to boot.
+$watch = class_exists(BrokenBootAnswer::class) ? BrokenBootAnswer::watch($root) : null;
+$config = AppKernel::config($root);
 $watch?->showReasons((bool) ($config['app']['debug'] ?? false));
-
-/** @var array{container: \Milpa\Interfaces\Di\DIContainerInterface, plugins: list<class-string>} $boot */
-$boot = require $root . '/config/boot.php';
-
 
 // THE APP'S LOG, which is what makes the 500 page below tell the truth. `ErrorLogLogger` writes
 // through PHP's own `error_log()` — the destination this deployment already configured, whatever it
@@ -77,27 +46,13 @@ $boot = require $root . '/config/boot.php';
 // asks the container for the contract. Swap this line for your own PSR-3 logger and everything that
 // logs follows, including the failure path below (greenhouse decisions/0286).
 $logger = new ErrorLogLogger();
-
-$kernel = Kernel::boot([
-    'root' => $root,
-    'plugins' => $boot['plugins'],
-    'config' => $config,
-    'container' => $boot['container'],
-    'logger' => $logger,
-]);
-
-// The kernel goes INTO the container, here as in `bin/coa`: the operation layer resolves what
-// lives under the app's root — the agent session store, for one — by asking the container for the
-// kernel. Without this line every `agent:*` operation that declares an `http` surface answers
-// «nowhere to store sessions» over the web while working from the terminal, and that reads as a
-// broken app instead of as a missing line in this file.
-$boot['container']->registerService(Kernel::class, $kernel);
+$kernel = AppKernel::boot($root, $logger, $config);
 
 // Booted: from here a failure is a request's, and `ExceptionMiddleware` answers it with a 500.
 $watch?->booted();
 
 $psr17 = new Psr17Factory();
-$request = (new ServerRequestCreator($psr17, $psr17, $psr17, $psr17))->fromGlobals();
+$request = IncomingRequestFactory::creator($psr17)->fromGlobals();
 
 $handler = new RequestHandler($kernel, $psr17, HttpMiddlewareConfig::fromRoot($root));
 
@@ -133,21 +88,7 @@ $handler = new RequestHandler($kernel, $psr17, HttpMiddlewareConfig::fromRoot($r
 // log for is worse than one that says nothing — it sends whoever reads it looking for a file.
 $failures = new ExceptionMiddleware($psr17, $logger, (bool) ($config['app']['debug'] ?? false));
 
-$response = $failures->process(
-    $request,
-    new class ($kernel, $handler) implements \Psr\Http\Server\RequestHandlerInterface {
-        public function __construct(
-            private readonly Kernel $kernel,
-            private readonly RequestHandler $handler,
-        ) {
-        }
-
-        public function handle(\Psr\Http\Message\ServerRequestInterface $request): \Psr\Http\Message\ResponseInterface
-        {
-            return IdentityChain::fromContainer($this->kernel->container())->handle($request, $this->handler);
-        }
-    },
-);
+$response = $failures->process($request, IdentityChain::around($kernel->container(), $handler));
 
 // La emisión vive en `ResponseEmitter`: manda status + headers y luego el cuerpo. Si el cuerpo es un
 // `CallbackStream` lo STREAMEA (vence el output buffering y corre el callback), así una operación puede
