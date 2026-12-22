@@ -1,6 +1,16 @@
 # Changelog
 
 
+## [0.60.1](https://github.com/getmilpa/framework/compare/v0.60.0...v0.60.1) (2026-12-22)
+
+### Bug Fixes
+
+* Keep maintainer workflows, Git hooks and release tooling out of new projects created from distribution archives. Preserve application tests and the framework birth stamp ([#203](https://github.com/getmilpa/framework/pull/203)).
+
+### Maintenance
+
+* Separate release preparation from publication so the release guard checks the published signed tag ([#204](https://github.com/getmilpa/framework/pull/204)).
+
 ## [0.60.0](https://github.com/getmilpa/framework/compare/v0.59.3...v0.60.0) (2026-12-22)
 
 
