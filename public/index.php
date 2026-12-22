@@ -14,13 +14,13 @@ declare(strict_types=1);
 
 use App\Http\HttpMiddlewareConfig;
 use App\Http\IdentityChain;
+use App\Http\IncomingRequestFactory;
 use Milpa\Runtime\Http\ExceptionMiddleware;
 use Milpa\Runtime\Http\RequestHandler;
 use Milpa\Runtime\Http\ResponseEmitter;
 use Milpa\Runtime\Kernel;
 use Milpa\Runtime\Observability\ErrorLogLogger;
 use Nyholm\Psr7\Factory\Psr17Factory;
-use Nyholm\Psr7Server\ServerRequestCreator;
 
 require __DIR__ . '/../vendor/autoload.php';
 
@@ -97,7 +97,7 @@ $boot['container']->registerService(Kernel::class, $kernel);
 $watch?->booted();
 
 $psr17 = new Psr17Factory();
-$request = (new ServerRequestCreator($psr17, $psr17, $psr17, $psr17))->fromGlobals();
+$request = IncomingRequestFactory::creator($psr17)->fromGlobals();
 
 $handler = new RequestHandler($kernel, $psr17, HttpMiddlewareConfig::fromRoot($root));
 

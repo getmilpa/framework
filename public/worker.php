@@ -55,6 +55,7 @@ declare(strict_types=1);
 
 use App\Http\HttpMiddlewareConfig;
 use App\Http\IdentityChain;
+use App\Http\IncomingRequestFactory;
 use Milpa\AppRuntime\Support\KernelDefinition;
 use Milpa\Runtime\Http\ExceptionMiddleware;
 use Milpa\Runtime\Http\RequestHandler;
@@ -62,7 +63,6 @@ use Milpa\Runtime\Http\ResponseEmitter;
 use Milpa\Runtime\Kernel;
 use Milpa\Runtime\Observability\ErrorLogLogger;
 use Nyholm\Psr7\Factory\Psr17Factory;
-use Nyholm\Psr7Server\ServerRequestCreator;
 
 require __DIR__ . '/../vendor/autoload.php';
 
@@ -133,7 +133,7 @@ $mayLeave = static function (string $changed) use (&$broken, $definition): bool 
 
 $handle = static function () use (&$booted, &$stale, &$broken, &$debug, $boot, $definition, $mayLeave): void {
     [$kernel, $psr17, $handler, $failures] = $booted ?? $boot();
-    $request = (new ServerRequestCreator($psr17, $psr17, $psr17, $psr17))->fromGlobals();
+    $request = IncomingRequestFactory::creator($psr17)->fromGlobals();
 
     if ($definition !== null && ($stale = $definition->staleBecause()) !== null) {
         $leave = $mayLeave($stale);
