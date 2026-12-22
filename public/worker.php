@@ -56,11 +56,11 @@ declare(strict_types=1);
 use App\Http\HttpMiddlewareConfig;
 use App\Http\IdentityChain;
 use App\Http\IncomingRequestFactory;
+use Milpa\AppRuntime\Support\AppKernel;
 use Milpa\AppRuntime\Support\KernelDefinition;
 use Milpa\Runtime\Http\ExceptionMiddleware;
 use Milpa\Runtime\Http\RequestHandler;
 use Milpa\Runtime\Http\ResponseEmitter;
-use Milpa\Runtime\Kernel;
 use Milpa\Runtime\Observability\ErrorLogLogger;
 use Nyholm\Psr7\Factory\Psr17Factory;
 
@@ -68,37 +68,20 @@ require __DIR__ . '/../vendor/autoload.php';
 
 $root = \dirname(__DIR__);
 
-// Without the runtime that knows its definition, a long-lived kernel would be exactly the stale one
-// measured in 1035. Then this worker boots per request instead: slower, never wrong.
-// Fingerprint before boot so a write during boot is detected.
+// Fingerprint before boot. If the definition cannot load, boot per request
+// so a worker never keeps a kernel it cannot check for changes (0505).
 $definition = class_exists(KernelDefinition::class) ? KernelDefinition::before($root) : null;
 if ($definition === null) {
-    error_log('[milpa] public/worker.php: milpa/app-runtime has no KernelDefinition (it needs 0.196 or later); booting per request.');
+    error_log('[milpa] public/worker.php: KernelDefinition unavailable; booting per request.');
 }
 
-// The same boot as `public/index.php` — read that file for why each line is there.
-$debug = false; // the house's `app.debug`, once a boot read it: whether a 503 says WHY (decisions/0512, Rod 2026-09-29)
+// A stale worker uses the debug policy of the house it booted (0512).
+$debug = false;
 $boot = static function () use ($root, &$debug): array {
-    /** @var array{container: \Milpa\Interfaces\Di\DIContainerInterface, plugins: list<class-string>} $boot */
-    $boot = require $root . '/config/boot.php';
-    /** @var array<string, mixed> $config */
-    $config = require $root . '/config/app.php';
-    if (class_exists(\Milpa\AppRuntime\Config\MachineOverlay::class)) {
-        $config = \Milpa\AppRuntime\Config\MachineOverlay::sobre($config, $root);
-    }
-    if (class_exists(\Milpa\AppRuntime\Config\SecretOverlay::class)) {
-        $config = \Milpa\AppRuntime\Config\SecretOverlay::sobre($config, $root);
-    }
+    $config = AppKernel::config($root);
     $debug = (bool) ($config['app']['debug'] ?? false);
     $logger = new ErrorLogLogger();
-    $kernel = Kernel::boot([
-        'root' => $root,
-        'plugins' => $boot['plugins'],
-        'config' => $config,
-        'container' => $boot['container'],
-        'logger' => $logger,
-    ]);
-    $boot['container']->registerService(Kernel::class, $kernel);
+    $kernel = AppKernel::boot($root, $logger, $config);
     $psr17 = new Psr17Factory();
 
     return [$kernel, $psr17, new RequestHandler($kernel, $psr17, HttpMiddlewareConfig::fromRoot($root)), new ExceptionMiddleware($psr17, $logger, $debug)];
@@ -116,8 +99,6 @@ $broken = null;
 // Whether the stale worker may leave: only for a house that boots. Otherwise the house is BROKEN for this
 // worker: it stays alive (a replacement would die at boot), says why once in the log (and again only when
 // the reason changes), and answers every request with the refusal — never with the old kernel.
-// Every runtime this skeleton resolves can be asked: its floor in composer.json is past the release that
-// brought `nextBootFails()`. No definition at all (the include failed) is the one case that cannot.
 $mayLeave = static function (string $changed) use (&$broken, $definition): bool {
     $why = $definition?->nextBootFails();
     if ($why === null) {
