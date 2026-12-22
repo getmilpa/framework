@@ -41,6 +41,47 @@ final class SkeletonDistributionTest extends TestCase
             $extra,
             'release-please must bump this file, or it goes stale the first release after it was written',
         );
+        self::assertTrue(
+            $config['skip-github-release'] ?? false,
+            'release-please must not create unsigned tags or GitHub Releases',
+        );
+        self::assertTrue($config['bump-minor-pre-major'] ?? false);
+        self::assertSame('simple', $config['packages']['.']['release-type'] ?? null);
+    }
+
+    public function testReleaseWorkflowDispatchesOnDemandAndSkipsReleasePrepCommits(): void
+    {
+        $yaml = (string) file_get_contents(self::root() . '/.github/workflows/release.yml');
+
+        self::assertStringContainsString('workflow_dispatch:', $yaml);
+        self::assertMatchesRegularExpression('/paths-ignore:\s*\n\s*-\s*[\'"]CHANGELOG\.md[\'"]/', $yaml);
+        self::assertMatchesRegularExpression(
+            '/paths-ignore:\s*\n(?:\s*-\s*[\'"][^\'"]+[\'"]\s*\n)+\s*-\s*[\'"]\.github\/\.release-please-manifest\.json[\'"]/',
+            $yaml,
+        );
+        self::assertMatchesRegularExpression(
+            '/paths-ignore:\s*\n(?:\s*-\s*[\'"][^\'"]+[\'"]\s*\n)+\s*-\s*[\'"]\.milpa\/framework\.json[\'"]/',
+            $yaml,
+        );
+        self::assertMatchesRegularExpression(
+            "/if:.*github\\.event_name == 'workflow_dispatch'/s",
+            $yaml,
+        );
+        self::assertStringContainsString("startsWith(github.event.head_commit.message, 'chore(main): release ')", $yaml);
+        self::assertStringContainsString("startsWith(github.event.head_commit.message, 'chore: release ')", $yaml);
+        self::assertStringNotContainsString(
+            'release-guard:',
+            $yaml,
+            'release-guard runs on release: published, not from release-please',
+        );
+    }
+
+    public function testReleaseGuardStillListensForPublishedReleases(): void
+    {
+        $yaml = (string) file_get_contents(self::root() . '/.github/workflows/release-guard.yml');
+
+        self::assertMatchesRegularExpression('/^on:\s*\n\s*release:\s*$/m', $yaml);
+        self::assertMatchesRegularExpression('/types:\s*\[published\]/', $yaml);
     }
 
     /** The version in the shipped file is the one release-please is tracking. */
