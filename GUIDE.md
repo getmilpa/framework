@@ -136,6 +136,100 @@ is backed by an entity — a route that returns one needs `--returns=page` and a
 `plugins:register` adds the class to `config/plugins.php`, which is a list rather than a scan, so what boots
 is always a versioned decision.
 
+### A public form for an operation
+
+Say a visitor wants to look up a garden's opening hours. Your `Milpa\Command\Operation`
+already asks for `garden`, a string in `$operation->inputSchema['properties']` that
+you listed in `$operation->inputSchema['required']`. That is the form schema.
+`Milpa\Forms\OperationFormBinder::definitionFor($operation)` reads it into a
+`Milpa\Live\Schema\FormDefinition`. Give the picker the gardens this visitor may see.
+
+```bash
+composer require milpa/forms:0.3.0 milpa/web-security:0.2.1
+```
+
+Put the imports at the top of your plugin file and register the form in `boot()`.
+Your house supplies `$operation` and the `$execute` callback. The form hands that
+callback the operation, the validated values and the request. Check the caller's
+authority and any required consent there, run the operation and return a PSR-7 response.
+
+```php
+use Milpa\Command\Operation;
+use Milpa\Forms\FieldOption;
+use Milpa\Forms\OperationFormHandler;
+use Nyholm\Psr7\Factory\Psr17Factory;
+use Psr\Http\Message\ServerRequestInterface;
+
+$this->container->registerService(OperationFormHandler::class, new OperationFormHandler(
+    $operation,
+    $execute,
+    new Psr17Factory(),
+    documentTitle: 'Opening hours',
+    optionsResolver: static fn (ServerRequestInterface $request, Operation $op): array => [
+        'garden' => [
+            new FieldOption('north', 'North & West'),
+            new FieldOption('south', 'South', disabled: true),
+        ],
+    ],
+));
+```
+
+In `routes()`, send GET and POST to that same handler. Use the `Route`,
+`HttpMethod` and `HandlerReference` imports from `HelloPlugin`.
+
+```php
+return [
+    new Route(
+        path: '/hours',
+        methods: [HttpMethod::GET, HttpMethod::POST],
+        name: 'garden.hours',
+        handler: new HandlerReference(OperationFormHandler::class, 'handle'),
+    ),
+];
+```
+
+In `config/http.php`, wrap `/hours` and its subpaths in a session and a CSRF check, in this order.
+Keep `expose` empty for a form alone. Adding the operation there would publish a
+separate API route. Serve the page over HTTPS and keep the token file private,
+writable by the house and shared by its workers.
+
+```php
+use Milpa\WebSecurity\CsrfMiddleware;
+use Milpa\WebSecurity\FileCsrfTokenStore;
+use Milpa\WebSecurity\OpaqueSessionMiddleware;
+use Milpa\WebSecurity\PathMatcher;
+use Milpa\WebSecurity\SessionHardeningMiddleware;
+use Nyholm\Psr7\Factory\Psr17Factory;
+
+$hours = new PathMatcher(onlyPrefixes: ['/hours']);
+
+return [
+    'expose' => [],
+    'middleware' => [
+        new OpaqueSessionMiddleware(matcher: $hours),
+        new SessionHardeningMiddleware(matcher: $hours),
+        new CsrfMiddleware(
+            new FileCsrfTokenStore(dirname(__DIR__) . '/var/hours-csrf.json', ttlSeconds: 1800),
+            new Psr17Factory(),
+            matcher: $hours,
+        ),
+    ],
+];
+```
+
+Visit `/hours`. GET renders the choices and a hidden `_csrf` token. The renderer escapes
+the labels and values for you. Give it plain text and keep raw HTML out of the form.
+POST needs the same session and its token or it stops at 403. Resolve the choices again
+for this visitor on every request. Even when there are none, return `['garden' => []]`.
+Leaving the key out would drop the check. A missing, disabled or unknown choice brings
+the form back with 422 and an error in English or Spanish (`Accept-Language`). Only a
+valid submission reaches `$execute`.
+
+For several pages, `milpa/form-sessions` v0.1.0 gives you a `Milpa\FormSessions\FormFlow`
+with one `FormStep` per page. Put its `FormSessionHandler` behind the same session and CSRF
+checks and give it a store for the drafts. The final callback receives the validated
+values by step and the draft ID.
+
 ### Run a worker of your own
 
 Save this as `bin/check-plugins.php`. It boots the house once and reads one plugin name per line.

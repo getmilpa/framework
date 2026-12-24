@@ -15,7 +15,10 @@ declare(strict_types=1);
 namespace App\Tests\Plugins;
 
 use App\Plugins\HelloPlugin\Controllers\HomeController;
+use App\Tests\Support\TemporaryDirectory;
+use Milpa\AppRuntime\Web\ThemeStore;
 use Milpa\Live\Support\DesignTokens;
+use Milpa\Live\Theme\SafeThemeMorph;
 use Nyholm\Psr7\ServerRequest;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
@@ -39,6 +42,42 @@ final class TheWelcomePageIsComposedTest extends TestCase
         return (string) (new HomeController('Milpa is running'))
             ->index(new ServerRequest('GET', '/'))
             ->getBody();
+    }
+
+    public function testOnlyAnExplicitThemeAddsAttributesAndOneStyleAfterTheDesignTokens(): void
+    {
+        $house = new TemporaryDirectory();
+        try {
+            $store = ThemeStore::forRoot($house->path);
+            $controller = new HomeController('Milpa is running', themeStore: $store);
+            $render = static fn (): string => (string) $controller->index(new ServerRequest('GET', '/'))->getBody();
+
+            $plain = self::page();
+            self::assertSame($plain, $render());
+            self::assertStringContainsString('<html lang="en">', $plain);
+            self::assertStringNotContainsString('milpa-theme-morph', $plain);
+
+            // Saving dark explicitly is different from having no theme file.
+            $light = new SafeThemeMorph(mode: 'light', density: 'compact', contrast: 'high', navStyle: 'rail', reducedMotion: true);
+            foreach ([$light, SafeThemeMorph::defaults()] as $theme) {
+                $store->save($theme);
+                $html = $render();
+                self::assertSame(1, preg_match('/<html lang="en"[^>]*>/', $html, $root));
+                foreach ($theme->htmlAttributes() as $name => $value) {
+                    self::assertStringContainsString($name . '="' . $value . '"', $root[0]);
+                }
+                $style = '<style id="milpa-theme-morph">' . $theme->toCss() . '</style>';
+                self::assertSame(1, substr_count($html, 'id="milpa-theme-morph"'));
+                $head = explode('</head>', $html, 2)[0];
+                self::assertStringContainsString($style, $head);
+                self::assertStringContainsString(DesignTokens::TOKENS, explode($style, $head, 2)[0]);
+            }
+
+            self::assertTrue($store->reset());
+            self::assertSame($plain, $render());
+        } finally {
+            $house->remove();
+        }
     }
 
     /**

@@ -291,6 +291,9 @@ return ['expose' => ['plugins.list']];   //  →  GET /plugins
 reaches the server. Exposing everything by default would turn installing a plugin into publishing an
 API nobody decided on. Same doctrine as `config/plugins.php`: what runs is a versioned decision.
 
+A [public form](GUIDE.md#a-public-form-for-an-operation) can use the same operation's input schema
+while you keep the API closed.
+
 ### Identity, so the protected ones can be served too
 
 Most operations worth exposing declare `scopes` — all twelve `plugins.*` do. This app wires the three
