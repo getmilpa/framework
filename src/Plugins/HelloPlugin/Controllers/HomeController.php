@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace App\Plugins\HelloPlugin\Controllers;
 
+use Milpa\AppRuntime\Web\ThemeStore;
 use Milpa\Live\Assets\ComponentAssetOrchestrator;
 use Milpa\Live\Assets\PageAssets;
 use Milpa\Live\Components\BrandMarkComponent;
@@ -25,6 +26,7 @@ use App\Plugins\HelloPlugin\HouseState;
 use Milpa\Live\Rendering\BrandMarkHtmlRenderer;
 use Milpa\Live\Rendering\CodeBlockHtmlRenderer;
 use Milpa\Live\Support\DesignTokens;
+use Milpa\Live\Support\Html;
 use Milpa\Live\ValueObjects\ComponentContext;
 use Milpa\Live\ValueObjects\RenderRequest;
 use Milpa\Live\ValueObjects\RenderTarget;
@@ -133,6 +135,7 @@ final class HomeController
         // time, the answer is the running house's; resolved at boot, there is no house to ask yet.
         // Absent → the page renders no strip, which is what a surface with no authority should do.
         ?\Closure $state = null,
+        private readonly ?ThemeStore $themeStore = null,
     ) {
         $this->state = $state ?? static fn (): HouseState => HouseState::unasked();
     }
@@ -317,10 +320,15 @@ final class HomeController
     private function html(): string
     {
         $assets = self::assets();
+        // A worker keeps this controller across requests. Both the stamp and the CSS belong
+        // to the same reading of the theme, including a change made by a separate CLI process.
+        $theme = $this->themeStore?->isCustomized() ? $this->themeStore->current() : null;
+        $themeStyle = $theme === null ? '' : '<style id="milpa-theme-morph">' . $theme->toCss() . '</style>';
 
         return \str_replace(
-            ['__GREETING__', '__MARK__', '__STATE__', '__DOOR__', '__WAYS_OUT__', '__ELSEWHERE__', '__DESIGN__', '__STYLES__', '__SCRIPTS__'],
+            ['__HTML_ATTRIBUTES__', '__GREETING__', '__MARK__', '__STATE__', '__DOOR__', '__WAYS_OUT__', '__ELSEWHERE__', '__DESIGN__', '__STYLES__', '__SCRIPTS__'],
             [
+                Html::attrs(['lang' => 'en'] + ($theme?->htmlAttributes() ?? [])),
                 htmlspecialchars($this->greeting, \ENT_QUOTES, 'UTF-8'),
                 // READY, not `sown`: the mark reports what the surface is doing, and this page has
                 // finished doing it. A mark left growing on a page that is already painted is the
@@ -330,13 +338,13 @@ final class HomeController
                 self::door(),
                 self::waysOut(),
                 $this->elsewhere(),
-                self::designLinks(),
+                self::designLinks() . $themeStyle,
                 $assets->styleTag(),
                 $assets->scriptTag(),
             ],
             <<<'HTML'
                 <!doctype html>
-                <html lang="en">
+                <html __HTML_ATTRIBUTES__>
                 <head>
                     <meta charset="utf-8">
                     <title>Milpa is running</title>
@@ -359,9 +367,9 @@ final class HomeController
                            and the page that owned them shipped two unreadable contrasts
                            (greenhouse decisions/0298, composed in 0299).
 
-                           The system is DARK-FIRST and does not read `prefers-color-scheme`: its light half
-                           answers only to an explicit `[data-theme="light"]` stamp. So this page is dark
-                           wherever it is opened, exactly like the admin panel. */
+                           The tokens default to dark regardless of the browser's preference.
+                           A saved theme supplies its own attributes and tokens on the next request.
+                           Resetting it leaves the original dark palette in charge again. */
                         body {
                             /* 🚨 NOT THE `font` SHORTHAND. It carried `/1.6` — a literal the token set does
                                not contain — and a `line-height` in the shorthand is inherited by EVERY

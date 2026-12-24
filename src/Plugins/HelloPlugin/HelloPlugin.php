@@ -22,9 +22,10 @@ use Milpa\Http\Routing\HandlerReference;
 use Milpa\Http\Routing\Route;
 use Milpa\Interfaces\Di\DIContainerInterface;
 use Milpa\Interfaces\Plugin\PluginInterface;
-use Milpa\Runtime\Kernel;
 use Milpa\AppRuntime\Framework\FrameworkStamp;
 use Milpa\AppRuntime\Operations\AgentOperations;
+use Milpa\AppRuntime\Support\AppRoot;
+use Milpa\AppRuntime\Web\ThemeStore;
 use Milpa\Runtime\Config;
 use Milpa\Runtime\Http\RouteProviderInterface;
 
@@ -74,7 +75,8 @@ final class HelloPlugin implements PluginInterface, RouteProviderInterface
         //
         // Null when the record is absent — a tree that was copied rather than created. The page says
         // nothing rather than guessing, the way `house:start` says what it could not do.
-        $version = FrameworkStamp::version($this->root());
+        $root = AppRoot::of($this->container, 'HelloPlugin');
+        $version = FrameworkStamp::version($root);
 
         // Wire the values into the collaborator that renders them. The controller is resolved from
         // the container at request time, so registering the built instance here is what makes the
@@ -93,15 +95,12 @@ final class HelloPlugin implements PluginInterface, RouteProviderInterface
             (new AgentOperations($container))->houseStart(),
         );
 
-        $this->container->registerService(HomeController::class, new HomeController($greeting, $version, $state));
-    }
-
-    /** Where this app lives, asked of the Kernel rather than derived from `__DIR__`. */
-    private function root(): string
-    {
-        $kernel = $this->container->has(Kernel::class) ? $this->container->get(Kernel::class) : null;
-
-        return $kernel instanceof Kernel ? $kernel->root() : \dirname(__DIR__, 3);
+        $this->container->registerService(HomeController::class, new HomeController(
+            $greeting,
+            $version,
+            $state,
+            ThemeStore::forRoot($root),
+        ));
     }
 
     public function install(): void

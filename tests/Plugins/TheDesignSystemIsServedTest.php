@@ -66,9 +66,8 @@ final class TheDesignSystemIsServedTest extends TestCase
      * 🚨 THE SYSTEM IS DARK-FIRST AND DOES NOT READ THE BROWSER'S PREFERENCE, and that is deliberate.
      *
      * Its own header says «Dark-first», and the light half is reachable only through an explicit
-     * `[data-theme="light"]` stamp — there is no `prefers-color-scheme` in the file. So this page
-     * renders dark in a light-theme browser, exactly like the admin panel does, and a light-theme
-     * measurement of it is only obtainable by stamping the attribute by hand.
+     * `[data-theme="light"]` stamp. A new house stays dark even in a light-theme browser.
+     * Saving a light theme supplies that stamp on the next visit to the welcome page.
      *
      * Asserted BOTH ways round, because the interesting half is the absence: I reported a light-theme
      * contrast column to Rod before checking which mechanism produced it, and the answer was «the one I
@@ -79,7 +78,7 @@ final class TheDesignSystemIsServedTest extends TestCase
         $css = (string) (new DesignController())->file(self::asking('file', DesignTokens::TOKENS))->getBody();
 
         self::assertStringContainsString('data-theme', $css, 'the light half is reachable by stamp');
-        self::assertStringNotContainsString('prefers-color-scheme', $css, 'and NOT by the browser\'s preference — a page on these tokens is dark wherever it is opened');
+        self::assertStringNotContainsString('prefers-color-scheme', $css, 'the browser preference alone leaves the default dark');
     }
 
     /**
