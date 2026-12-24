@@ -1,6 +1,13 @@
 # Changelog
 
 
+## [0.62.0](https://github.com/getmilpa/framework/compare/v0.61.0...v0.62.0) (2026-12-24)
+
+
+### Features
+
+* **http:** wire HttpExposureOperations and bump post-1321 package floors ([#208](https://github.com/getmilpa/framework/issues/208)) ([720bc18](https://github.com/getmilpa/framework/commit/720bc18607739804728f0d6ec0b260a4914aa22e))
+
 ## [0.61.0](https://github.com/getmilpa/framework/compare/v0.60.1...v0.61.0) (2026-12-24)
 
 
