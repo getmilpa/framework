@@ -1,6 +1,13 @@
 # Changelog
 
 
+## [0.61.0](https://github.com/getmilpa/framework/compare/v0.60.1...v0.61.0) (2026-12-24)
+
+
+### Features
+
+* refresh welcome page themes and document public forms ([#206](https://github.com/getmilpa/framework/issues/206)) ([16b8419](https://github.com/getmilpa/framework/commit/16b841901e87df9213a5aa8b235c0afa6ad4690a))
+
 ## [0.60.1](https://github.com/getmilpa/framework/compare/v0.60.0...v0.60.1) (2026-12-22)
 
 ### Bug Fixes
