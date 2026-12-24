@@ -111,6 +111,7 @@ final class EveryProviderTheRuntimeShipsIsDeclaredOrExcusedTest extends TestCase
         $offered = $this->offered();
         $this->assertContains('http:expose', $offered);
         $this->assertContains('http:unexpose', $offered);
+        $this->assertContains('http:openapi', $offered);
     }
 
     /**

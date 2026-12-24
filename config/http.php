@@ -35,13 +35,18 @@ declare(strict_types=1);
  * se detiene y dice cuál falta. Registra en el contenedor un `Milpa\Console\Http\OperationHttpPolicy`
  * —`milpa/auth` publica `Milpa\Auth\Http\AuthOperationHttpPolicy`— o expón sólo operaciones sin scopes.
  *
+ * `openapi` (opt-in, `false` por defecto → cero autopublicación) monta el documento OpenAPI 3.1
+ * en la ruta literal indicada (p. ej. `'/openapi.json'`) cuando `milpa/openapi` está habilitado.
+ * Se gobierna por CLI/MCP mediante `http:openapi` (`php bin/coa http:openapi --sign`).
+ *
  * `middleware` (opt-in, vacío por defecto → costo cero apagado) declara middlewares PSR-15 globales
  * que envuelven el enrutamiento y despacho en orden de declaración (p. ej. `RequestScopeMiddleware`,
  * `TelemetryMiddleware`, `CsrfMiddleware`, `SessionHardeningMiddleware`, `RateLimitMiddleware`).
  *
- * @return array{expose: list<string>, middleware?: list<\Psr\Http\Server\MiddlewareInterface|class-string<\Psr\Http\Server\MiddlewareInterface>>}
+ * @return array{expose: list<string>, openapi?: string|false, middleware?: list<\Psr\Http\Server\MiddlewareInterface|class-string<\Psr\Http\Server\MiddlewareInterface>>}
  */
 return [
     'expose' => [],
+    'openapi' => false,
     'middleware' => [],
 ];

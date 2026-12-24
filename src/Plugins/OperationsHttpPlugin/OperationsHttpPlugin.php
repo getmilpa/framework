@@ -111,42 +111,106 @@ class OperationsHttpPlugin implements PluginInterface, RouteProviderInterface
      */
     public function routes(): array
     {
+        $routes = [];
         $expuestas = $this->exposed();
-        if ($expuestas === []) {
-            return [];
+        if ($expuestas !== []) {
+            $politica = $this->container->has(OperationHttpPolicy::class)
+                ? $this->container->get(OperationHttpPolicy::class)
+                : null;
+
+            $this->assertGuarded($expuestas, $politica instanceof OperationHttpPolicy);
+
+            $psr17 = new Psr17Factory();
+            // Thread the event dispatcher when the app wired one, so an operation executed over HTTP
+            // emits operation.executed WITH its invocation context (actor/executor/authority) — the
+            // attribution the direct path lacked (greenhouse evidence/0362). A tiny app that wires none
+            // gets null and runs exactly as before.
+            $eventos = $this->container->has(MilpaEventDispatcherInterface::class)
+                ? $this->container->get(MilpaEventDispatcherInterface::class)
+                : null;
+            $logger = $this->container->has(LoggerInterface::class)
+                ? $this->container->get(LoggerInterface::class)
+                : null;
+            $proyector = new HttpProjector(
+                $expuestas,
+                $this->container,
+                $psr17,
+                $psr17,
+                tokens: new FileConfirmTokenStore($this->appRoot() . '/storage/confirm-tokens.json'),
+                policy: $politica instanceof OperationHttpPolicy ? $politica : null,
+                dispatcher: $eventos instanceof MilpaEventDispatcherInterface ? $eventos : null,
+                logger: $logger instanceof LoggerInterface ? $logger : null,
+            );
+
+            $this->container->registerService(HttpProjector::class, $proyector);
+            $routes = $proyector->routes();
         }
 
-        $politica = $this->container->has(OperationHttpPolicy::class)
-            ? $this->container->get(OperationHttpPolicy::class)
-            : null;
+        $openApiRoute = $this->openApiRoute();
+        if ($openApiRoute !== null) {
+            $routes[] = $openApiRoute;
+        }
 
-        $this->assertGuarded($expuestas, $politica instanceof OperationHttpPolicy);
+        return $routes;
+    }
 
-        $psr17 = new Psr17Factory();
-        // Thread the event dispatcher when the app wired one, so an operation executed over HTTP
-        // emits operation.executed WITH its invocation context (actor/executor/authority) — the
-        // attribution the direct path lacked (greenhouse evidence/0362). A tiny app that wires none
-        // gets null and runs exactly as before.
-        $eventos = $this->container->has(MilpaEventDispatcherInterface::class)
-            ? $this->container->get(MilpaEventDispatcherInterface::class)
-            : null;
-        $logger = $this->container->has(LoggerInterface::class)
-            ? $this->container->get(LoggerInterface::class)
-            : null;
-        $proyector = new HttpProjector(
-            $expuestas,
-            $this->container,
-            $psr17,
-            $psr17,
-            tokens: new FileConfirmTokenStore($this->appRoot() . '/storage/confirm-tokens.json'),
-            policy: $politica instanceof OperationHttpPolicy ? $politica : null,
-            dispatcher: $eventos instanceof MilpaEventDispatcherInterface ? $eventos : null,
-            logger: $logger instanceof LoggerInterface ? $logger : null,
-        );
+    /**
+     * Mounts the opt-in OpenAPI 3.1 HTTP route when `config/http.php` declares `'openapi' => '/path'`.
+     * Fails closed at boot if `milpa/openapi` (>=0.3) or `OpenApiSourceInterface` is missing, or if
+     * the declared path is not a valid literal GET path.
+     */
+    private function openApiRoute(): ?\Milpa\Http\Routing\Route
+    {
+        $config = $this->appRoot() . '/config/http.php';
+        if (!is_file($config)) {
+            return null;
+        }
 
-        $this->container->registerService(HttpProjector::class, $proyector);
+        /** @var array{openapi?: mixed} $declarado */
+        $declarado = require $config;
+        $raw = $declarado['openapi'] ?? false;
+        if ($raw === false) {
+            return null;
+        }
+        if (!\is_string($raw) || trim($raw) === '') {
+            throw new \RuntimeException("config/http.php 'openapi' debe ser false o una ruta GET literal (p. ej. '/openapi.json').");
+        }
 
-        return $proyector->routes();
+        $controllerClass = 'Milpa\\OpenApi\\Http\\OpenApiController';
+        $sourceInterface = 'Milpa\\OpenApi\\OpenApiSourceInterface';
+        if (!class_exists($controllerClass) || !interface_exists($sourceInterface)) {
+            throw new \RuntimeException(
+                "config/http.php monta OpenAPI en «{$raw}», pero milpa/openapi (>=0.3.0) no está instalado. "
+                . 'Habilita la capacidad con `php bin/coa capabilities:enable milpa/openapi --sign` o pon `openapi => false`.',
+            );
+        }
+
+        if (!$this->container->has($sourceInterface)) {
+            throw new \RuntimeException(
+                "config/http.php monta OpenAPI en «{$raw}», pero el contenedor no registra {$sourceInterface}.",
+            );
+        }
+
+        $source = $this->container->get($sourceInterface);
+        if (!\is_object($source) || !is_a($source, $sourceInterface)) {
+            throw new \RuntimeException("El servicio {$sourceInterface} debe implementar {$sourceInterface}.");
+        }
+
+        try {
+            /** @var \Milpa\Http\Routing\Route $route */
+            $route = $controllerClass::route($raw);
+        } catch (\InvalidArgumentException $error) {
+            throw new \RuntimeException("config/http.php 'openapi': " . $error->getMessage(), 0, $error);
+        }
+
+        if (!$this->container->has($controllerClass)) {
+            $this->container->registerService(
+                $controllerClass,
+                new $controllerClass($source, new Psr17Factory()),
+            );
+        }
+
+        return $route;
     }
 
     /**
