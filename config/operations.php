@@ -124,4 +124,9 @@ return [
     // Append-only architectural proposal channel ("Sin autoridad != sin voz", greenhouse decisions/0650):
     // agents voice friction via `proposal:raise` with zero authority escalation; humans adjudicate via `proposal:resolve`.
     Milpa\AppRuntime\Operations\ProposalOperations::class,
+
+    // Governed writer for the `expose` opt-in list in `config/http.php` (greenhouse evidence/1321):
+    // `http:expose` and `http:unexpose` require privileged authority, refuse wildcards and unguarded
+    // operations before writing, and compose inside trial workspaces before promotion.
+    Milpa\AppRuntime\Operations\HttpExposureOperations::class,
 ];

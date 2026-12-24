@@ -105,6 +105,14 @@ final class EveryProviderTheRuntimeShipsIsDeclaredOrExcusedTest extends TestCase
         $this->assertContains('sandbox:list', $this->offered());
     }
 
+    public function testTheGovernedHttpExposureDoorsAreOffered(): void
+    {
+        // Direct pin on greenhouse evidence/1321: `config:set http.expose` directs callers here.
+        $offered = $this->offered();
+        $this->assertContains('http:expose', $offered);
+        $this->assertContains('http:unexpose', $offered);
+    }
+
     /**
      * Every concrete CommandProvider under milpa/app-runtime's `Operations` namespace, found by
      * REFLECTION rather than by grepping its source — a class that implements the interface through
