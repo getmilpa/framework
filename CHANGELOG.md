@@ -1,6 +1,13 @@
 # Changelog
 
 
+## [0.63.0](https://github.com/getmilpa/framework/compare/v0.62.0...v0.63.0) (2026-12-24)
+
+
+### Features
+
+* **http:** mount opt-in OpenAPI route and switch CI coverage to PCOV ([#210](https://github.com/getmilpa/framework/issues/210)) ([b8e05e0](https://github.com/getmilpa/framework/commit/b8e05e00ff1e04ffd2a9465487ead0792b7c25fb))
+
 ## [0.62.0](https://github.com/getmilpa/framework/compare/v0.61.0...v0.62.0) (2026-12-24)
 
 
