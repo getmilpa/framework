@@ -265,4 +265,93 @@ final class OperationsHttpTest extends TestCase
 
         self::assertTrue($plugin->container()->has(HttpProjector::class));
     }
+
+    public function testOpenApiRouteStaysOffByDefaultAndRefusesInvalidOrUninstalledSetupFailClosed(): void
+    {
+        file_put_contents(
+            $this->tmp . '/config/http.php',
+            "<?php\n\nreturn ['expose' => [], 'openapi' => false];\n",
+        );
+        self::assertSame([], $this->plugin()->routes());
+
+        file_put_contents(
+            $this->tmp . '/config/http.php',
+            "<?php\n\nreturn ['expose' => [], 'openapi' => 123];\n",
+        );
+        try {
+            $this->plugin()->routes();
+            self::fail('Expected RuntimeException for non-string openapi path.');
+        } catch (\RuntimeException $error) {
+            self::assertStringContainsString('openapi', $error->getMessage());
+        }
+
+        file_put_contents(
+            $this->tmp . '/config/http.php',
+            "<?php\n\nreturn ['expose' => [], 'openapi' => '/openapi.json'];\n",
+        );
+        if (!class_exists('Milpa\\OpenApi\\Http\\OpenApiController')) {
+            $this->expectException(\RuntimeException::class);
+            $this->expectExceptionMessageMatches('/milpa\/openapi/');
+            $this->plugin()->routes();
+
+            return;
+        }
+
+        // When milpa/openapi >=0.3 is installed, missing OpenApiSourceInterface fails closed,
+        // and registering a source mounts GET /openapi.json serving valid OpenAPI 3.1 JSON.
+        try {
+            $this->plugin()->routes();
+            self::fail('Expected RuntimeException when OpenApiSourceInterface is not registered.');
+        } catch (\RuntimeException $error) {
+            self::assertStringContainsString('OpenApiSourceInterface', $error->getMessage());
+        }
+
+        $plugin = $this->plugin();
+        $plugin->container()->registerService(
+            \Milpa\OpenApi\OpenApiSourceInterface::class,
+            new class () implements \Milpa\OpenApi\OpenApiSourceInterface {
+                public function info(): \Milpa\OpenApi\OpenApiInfo
+                {
+                    return new \Milpa\OpenApi\OpenApiInfo('Test App', '1.0.0');
+                }
+
+                public function operations(): array
+                {
+                    return [];
+                }
+
+                public function routes(): array
+                {
+                    return [];
+                }
+            },
+        );
+        $routes = $plugin->routes();
+        self::assertCount(1, $routes);
+        self::assertSame('/openapi.json', $routes[0]->path);
+        self::assertSame('openapi.spec', $routes[0]->name);
+        self::assertTrue($plugin->container()->has(\Milpa\OpenApi\Http\OpenApiController::class));
+
+        /** @var \Milpa\OpenApi\Http\OpenApiController $controller */
+        $controller = $plugin->container()->get(\Milpa\OpenApi\Http\OpenApiController::class);
+        $response = $controller->show((new \Nyholm\Psr7\Factory\Psr17Factory())->createServerRequest('GET', '/openapi.json'));
+        self::assertSame(200, $response->getStatusCode());
+        self::assertStringStartsWith('application/json', $response->getHeaderLine('Content-Type'));
+        $decoded = json_decode((string) $response->getBody(), true, 512, JSON_THROW_ON_ERROR);
+        self::assertIsArray($decoded);
+        self::assertSame('3.1.0', $decoded['openapi'] ?? null);
+        self::assertSame('Test App', $decoded['info']['title'] ?? null);
+
+        // Invalid literal path in config/http.php also fails closed at boot.
+        file_put_contents(
+            $this->tmp . '/config/http.php',
+            "<?php\n\nreturn ['expose' => [], 'openapi' => '/openapi/{version}'];\n",
+        );
+        try {
+            $plugin->routes();
+            self::fail('Expected RuntimeException for parameterized openapi path.');
+        } catch (\RuntimeException $error) {
+            self::assertStringContainsString("config/http.php 'openapi'", $error->getMessage());
+        }
+    }
 }
