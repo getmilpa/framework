@@ -162,8 +162,20 @@ jobs:
 
       - name: PHP syntax (php -l)
         run: |
-          find src public config tests -name '*.php' -print0 | xargs -0 -n1 php -l >/dev/null
-          php -l bin/coa >/dev/null
+          set -euo pipefail
+          list="$RUNNER_TEMP/php-files" log="$RUNNER_TEMP/php-lint.log"
+          find src public config tests -name '*.php' -print0 > "$list"
+          printf '%s\0' bin/coa >> "$list"
+          # One process reads many files (PHP 8.3+); an older PHP would read only the first. So a zero exit is
+          # not enough: every file listed has to come back with its own clean line.
+          if ! xargs -0 -n 200 php -l < "$list" > "$log"; then
+            grep -v '^No syntax errors detected in ' "$log" || true
+            exit 1
+          fi
+          listed=$(tr -cd '\0' < "$list" | wc -c)
+          clean=$(grep -c '^No syntax errors detected in ' "$log" || true)
+          echo "php -l: $clean of $listed files parse"
+          [ "$listed" -gt 1 ] && [ "$clean" -eq "$listed" ]
 
       - name: Code style (family standard, php-cs-fixer dry-run)
         env:
