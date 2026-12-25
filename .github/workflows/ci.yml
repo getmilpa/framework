@@ -67,6 +67,12 @@ jobs:
       - name: Tiny by default — boots, and offers only what it can do
         run: tools/boot-proof.sh
 
+      # The house with its capabilities enabled takes half of this job and needs only the checkout, so it runs
+      # in the background from here. Its result is the last step.
+      - name: Start the enabled house beside the next steps
+        id: enabled
+        run: scripts/ci/enabled-house.sh start
+
       # The shipped suite also runs in a house: Composer has stamped its birth record and there
       # is no source repository. A checkout with opt-ins alone missed both regressions in 0.52.0.
       - name: Tiny suite after create-project, without .git
@@ -85,34 +91,6 @@ jobs:
           # public and config), and nothing ran it: a guard for a runtime below the skeleton's own floor sat
           # dead in public/worker.php, and every new app failed its first `vendor/bin/phpstan analyse`
           # (greenhouse evidence/1187). The house is analysed the way its owner would: its config, no flags.
-          vendor/bin/phpstan analyse --no-progress --memory-limit=1G
-
-      # The same suite in a house that ENABLED its capabilities (greenhouse decisions/0552). Every other
-      # step installs the opt-ins with Composer alone, so config/ never declares them; a person runs
-      # `capabilities:enable`, which writes config/operations.php and config/plugins.php. That house
-      # failed three assertions pinned to the fresh state while CI stayed green. The suite now asserts
-      # what the house declares, and this step keeps both houses in CI. The key is a throwaway: enable
-      # is a lasting change and does not run unsigned.
-      - name: Suite after capabilities:enable, in a create-project house
-        run: |
-          app="$RUNNER_TEMP/milpa-framework-enabled"
-          export GNUPGHOME="$RUNNER_TEMP/gnupg-enable"
-          mkdir -m 700 "$GNUPGHOME"
-          gpg --batch --pinentry-mode loopback --passphrase '' --quick-gen-key 'CI house <ci@milpa.invalid>' ed25519 sign never
-          repository=$(php -r 'echo json_encode(["type" => "path", "url" => getcwd(), "options" => ["symlink" => false, "versions" => ["milpa/framework" => "dev-smoke"]]]);')
-          composer create-project --repository="$repository" --no-interaction --no-progress --remove-vcs \
-            milpa/framework "$app" dev-smoke
-          rm -rf "$app/.git"
-          cd "$app"
-          for capability in milpa/agent milpa/ai-gateway milpa/auth milpa/data milpa/devtools milpa/mcp-server; do
-            php bin/coa capabilities:enable "$capability" --sign
-          done
-          # The control: the enable really declared what the suite now reads, or this step proves nothing.
-          grep -q 'DevToolsOperations' config/operations.php
-          grep -q 'PasskeyPlugin' config/plugins.php
-          vendor/bin/phpunit --fail-on-phpunit-warning
-          # And the same analysis here: enabling writes config/operations.php and config/plugins.php, which the
-          # skeleton's config reads too.
           vendor/bin/phpstan analyse --no-progress --memory-limit=1G
 
       # Packagist create-project downloads GitHub's dist archive, which honours export-ignore.
@@ -138,6 +116,10 @@ jobs:
           vendor/bin/phpunit --fail-on-warning --fail-on-phpunit-warning
           vendor/bin/phpstan analyse --no-progress --memory-limit=1G
 
+      # The opt-ins change this checkout, and the enabled house is created from it.
+      - name: Wait until the enabled house has read this checkout
+        run: scripts/ci/enabled-house.sh created
+
       # Y LA CARA COMPLETA. Los opt-in se instalan AQUI y no en require-dev: `create-project` instala
       # los dev, asi que ponerlos ahi haria que toda app naciera con los seis puestos — el corte seria
       # invisible justo donde importa.
@@ -162,8 +144,20 @@ jobs:
 
       - name: PHP syntax (php -l)
         run: |
-          find src public config tests -name '*.php' -print0 | xargs -0 -n1 php -l >/dev/null
-          php -l bin/coa >/dev/null
+          set -euo pipefail
+          list="$RUNNER_TEMP/php-files" log="$RUNNER_TEMP/php-lint.log"
+          find src public config tests -name '*.php' -print0 > "$list"
+          printf '%s\0' bin/coa >> "$list"
+          # One process reads many files (PHP 8.3+); an older PHP would read only the first. So a zero exit is
+          # not enough: every file listed has to come back with its own clean line.
+          if ! xargs -0 -n 200 php -l < "$list" > "$log"; then
+            grep -v '^No syntax errors detected in ' "$log" || true
+            exit 1
+          fi
+          listed=$(tr -cd '\0' < "$list" | wc -c)
+          clean=$(grep -c '^No syntax errors detected in ' "$log" || true)
+          echo "php -l: $clean of $listed files parse"
+          [ "$listed" -gt 1 ] && [ "$clean" -eq "$listed" ]
 
       - name: Code style (family standard, php-cs-fixer dry-run)
         env:
@@ -208,3 +202,8 @@ jobs:
 
       - name: Attribution gate
         run: php tools/verify-attribution.php
+
+      # Also when a step above failed, so one run reports both lanes.
+      - name: Suite after capabilities:enable, in a create-project house
+        if: ${{ !cancelled() && steps.enabled.outcome == 'success' }}
+        run: scripts/ci/enabled-house.sh finish

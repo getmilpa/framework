@@ -146,8 +146,10 @@ jobs:
           echo "checks: $total · relevantes verdes: $green · relevantes no verdes: $not_green"
           echo "stamp: .milpa/framework.json=${stamped_version:-?} (esperado: $expected_version)"
 
+          # The wait can also run out with every check seen so far in green and a workflow still going, whose
+          # late job has no check yet. That is not a verdict: nothing may be left pending or running.
           checks_ok=no
-          if [ "$seen" = yes ] && [ "$green" -gt 0 ] && [ "$not_green" -eq 0 ]; then
+          if [ "$seen" = yes ] && [ "$green" -gt 0 ] && [ "$not_green" -eq 0 ] && [ "$pending" -eq 0 ] && [ "$running" -eq 0 ]; then
             checks_ok=yes
           fi
 
@@ -160,6 +162,9 @@ jobs:
           if [ "$checks_ok" != yes ]; then
             if [ "$seen" = yes ]; then
               motivo="con $green check(s) relevantes en verde y $not_green sin pasar, de $total"
+              if [ "$pending" -gt 0 ] || [ "$running" -gt 0 ]; then
+                motivo="$motivo ($pending check(s) y $running corrida(s) sin terminar)"
+              fi
             else
               motivo="sin una lectura completa de sus checks en $((max_waits * wait_seconds)) segundos"
             fi
