@@ -22,7 +22,10 @@ on:
     types: [ opened, synchronize, reopened, edited ]
 
 permissions:
+  actions: read
+  checks: read
   contents: read
+  issues: read
   pull-requests: read
 
 jobs:
@@ -35,6 +38,8 @@ jobs:
         php: ['8.3', '8.4']
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 2
 
       - name: Setup PHP
         uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
@@ -48,6 +53,17 @@ jobs:
       - name: Message gate (a commit speaks for its author alone)
         uses: getmilpa/devtools/.github/actions/message-gate@69f5781f9286b7a98b54d4bc7554c4763375bf56 # main
 
+      - name: CI fast path
+        id: path
+        uses: getmilpa/devtools/.github/actions/ci-fast-path@763c9f248b2a8b83a28168f2acaed3b3ede3a3bb # main
+        with:
+          version-files: .milpa/framework.json
+          proof-steps: |
+            Tiny by default — boots, and offers only what it can do
+            Tiny suite after create-project, without .git
+            Dist archive is a clean house
+            PHPUnit + coverage floor
+
       - name: Validate composer.json
         run: composer validate --strict
 
@@ -55,6 +71,7 @@ jobs:
       # composer.json `path` repositories (sibling packages in the framework monorepo) are simply
       # ignored when those directories are absent, as they are on a standalone checkout.
       - name: Install dependencies
+        if: steps.path.outputs.full != 'false'
         run: composer install --prefer-dist --no-interaction --no-progress
 
       # LA CARA TINY, primero y sin nada encima: esto es lo que recibe quien crea una app. Si arranca
@@ -64,17 +81,20 @@ jobs:
       # Inlineado sólo corría río abajo, y el 2026-08-04 cazó una regresión un minuto tarde: ya
       # estaba publicada.
       - name: Tiny by default — boots, and offers only what it can do
+        if: steps.path.outputs.full != 'false'
         run: tools/boot-proof.sh
 
       # The house with its capabilities enabled takes half of this job and needs only the checkout, so it runs
       # in the background from here. Its result is the last step.
       - name: Start the enabled house beside the next steps
+        if: steps.path.outputs.full != 'false'
         id: enabled
         run: scripts/ci/enabled-house.sh start
 
       # The shipped suite also runs in a house: Composer has stamped its birth record and there
       # is no source repository. A checkout with opt-ins alone missed both regressions in 0.52.0.
       - name: Tiny suite after create-project, without .git
+        if: steps.path.outputs.full != 'false'
         run: |
           app="$RUNNER_TEMP/milpa-framework-house"
           php -r '$record = json_decode(file_get_contents(".milpa/framework.json"), true); exit(is_array($record) && !array_key_exists("born", $record) ? 0 : 1);'
@@ -95,6 +115,7 @@ jobs:
       # Packagist create-project downloads GitHub's dist archive, which honours export-ignore.
       # Prove that archive is a clean house: no maintainer workflows, stamp still runs, suite is green.
       - name: Dist archive is a clean house
+        if: steps.path.outputs.full != 'false'
         run: |
           set -euo pipefail
           export_app="$RUNNER_TEMP/milpa-framework-export"
@@ -117,12 +138,14 @@ jobs:
 
       # The opt-ins change this checkout, and the enabled house is created from it.
       - name: Wait until the enabled house has read this checkout
+        if: steps.path.outputs.full != 'false'
         run: scripts/ci/enabled-house.sh created
 
       # Y LA CARA COMPLETA. Los opt-in se instalan AQUI y no en require-dev: `create-project` instala
       # los dev, asi que ponerlos ahi haria que toda app naciera con los seis puestos — el corte seria
       # invisible justo donde importa.
       - name: Install the opt-ins (for the tests that verify the other face)
+        if: steps.path.outputs.full != 'false'
         run: |
           # LOS TECHOS TAMBIEN VIVEN EN EL YAML, y ahi el riel de manifiestos no mira.
           #
@@ -138,10 +161,12 @@ jobs:
             "milpa/data:>=0.2.2 <1.0" "milpa/devtools:>=0.28 <1.0" "milpa/mcp-server:>=0.4.3 <1.0" \
             "milpa/openapi:>=0.3 <1.0"
       - name: License gate (runtime deps must be MIT / BSD / Apache-2.0 / ISC)
+        if: steps.path.outputs.full != 'false'
         run: |
           composer licenses --no-dev --format=json | php -r '$d=json_decode(stream_get_contents(STDIN),true)?:[];$allow="~^(MIT|BSD-[0-9].*|Apache-2\\.0|ISC)$~";$bad=[];foreach(($d["dependencies"]??[]) as $n=>$i){$ls=(array)($i["license"]??[]);if($ls===[]){$bad[]="$n: (none declared)";continue;}$ok=false;foreach($ls as $l){if(preg_match($allow,(string)$l)){$ok=true;break;}}if(!$ok)$bad[]="$n: ".implode(" OR ",$ls);}if($bad){fwrite(STDERR,"Disallowed dependency licenses (only MIT/BSD/Apache-2.0/ISC allowed):\n- ".implode("\n- ",$bad)."\n");exit(1);}echo "license gate ok: ".count($d["dependencies"]??[])." runtime deps, each offered under MIT/BSD/Apache-2.0/ISC\n";'
 
       - name: PHP syntax (php -l)
+        if: steps.path.outputs.full != 'false'
         run: |
           set -euo pipefail
           list="$RUNNER_TEMP/php-files" log="$RUNNER_TEMP/php-lint.log"
@@ -159,11 +184,13 @@ jobs:
           [ "$listed" -gt 1 ] && [ "$clean" -eq "$listed" ]
 
       - name: Code style (family standard, php-cs-fixer dry-run)
+        if: steps.path.outputs.full != 'false'
         env:
           PHP_CS_FIXER_IGNORE_ENV: 1
         run: vendor/bin/php-cs-fixer fix --dry-run --diff
 
       - name: coa lists its operations (must exit 0 and not be empty)
+        if: steps.path.outputs.full != 'false'
         run: |
           set -o pipefail
           php bin/coa | tee /tmp/coa-help.txt
@@ -177,11 +204,13 @@ jobs:
           done
 
       - name: an operation runs against the real kernel
+        if: steps.path.outputs.full != 'false'
         run: |
           php bin/coa plugins:list --json | tee /tmp/coa-plugins.json
           php -r '$d = json_decode(file_get_contents("/tmp/coa-plugins.json"), true); exit($d["ok"] === true && count($d["result"]["plugins"]) >= 2 ? 0 : 1);'
 
       - name: Serve with php -S and prove GET / == 200
+        if: steps.path.outputs.full != 'false'
         run: |
           php -S 127.0.0.1:8000 -t public >/tmp/php-server.log 2>&1 &
           SERVER_PID=$!
@@ -195,6 +224,7 @@ jobs:
           test "$STATUS" = "200"
 
       - name: PHPUnit + coverage floor
+        if: steps.path.outputs.full != 'false'
         run: |
           vendor/bin/phpunit --coverage-clover=build/clover.xml
           php tools/coverage-floor.php build/clover.xml 90
