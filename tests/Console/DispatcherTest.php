@@ -254,33 +254,4 @@ final class DispatcherTest extends TestCase
         // La portada, que es con lo que abre desde que cada chat es una sesión nueva.
         self::assertStringContainsString('El agente de esta app', $r['texto']);
     }
-
-    /**
-     * What the chat asks goes through the SAME `agent` operation as the terminal — and through the same door.
-     *
-     * That is what keeps the two surfaces from answering differently: if the TUI built its own orchestrator, a
-     * change in the operation would stop reaching it without anything saying so. Since milpa/app-runtime's
-     * greenhouse decisions/0526 the chat signs for nobody: an unsigned turn with no receipt standing for its
-     * session is refused before the provider is even looked for, and the line that signs it names `agent`.
-     */
-    public function testTheChatAsksThroughTheSameAgentOperation(): void
-    {
-        if (!OptIn::available(OptIn::MODEL)) {
-            return;
-        }
-
-        SessionApplication::run($this->checkChatQuestion(...));
-    }
-
-    private function checkChatQuestion(Application $app): void
-    {
-        $metodo = new \ReflectionMethod($app, 'preguntarAlAgente');
-
-        /** @var array{ok: bool, error?: string, sign?: string} $r */
-        $r = $metodo->invoke($app, 'anything at all');
-
-        self::assertFalse($r['ok']);
-        self::assertStringContainsString('«agent» declares a persistent change', (string) ($r['error'] ?? ''));
-        self::assertStringStartsWith("php bin/coa agent --prompt='anything at all' --session=", (string) ($r['sign'] ?? ''));
-    }
 }

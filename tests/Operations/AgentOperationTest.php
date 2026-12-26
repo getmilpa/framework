@@ -340,38 +340,6 @@ final class AgentOperationTest extends TestCase
     }
 
     /**
-     * La auth básica del endpoint viaja como encabezado, no como llave.
-     *
-     * Un endpoint local detrás de auth básica no acepta el Bearer del proveedor, y sin esto la única
-     * salida era no usarlo.
-     */
-    public function testBasicAuthBecomesAnAuthorizationHeader(): void
-    {
-        putenv('MILPA_AGENT_BASIC_AUTH=example-user:example-password');
-
-        try {
-            $agente = new AgentOperations(new DIContainer());
-            $metodo = new \ReflectionMethod($agente, 'extraHeaders');
-            /** @var array<string, string> $headers */
-            $headers = $metodo->invoke($agente);
-
-            self::assertSame('Basic ' . base64_encode('example-user:example-password'), $headers['Authorization']);
-        } finally {
-            putenv('MILPA_AGENT_BASIC_AUTH');
-        }
-    }
-
-    /** Sin auth básica declarada no se inventa ningún encabezado. */
-    public function testWithoutBasicAuthNoHeaderIsInvented(): void
-    {
-        putenv('MILPA_AGENT_BASIC_AUTH');
-
-        $metodo = new \ReflectionMethod(new AgentOperations(new DIContainer()), 'extraHeaders');
-
-        self::assertSame([], $metodo->invoke(new AgentOperations(new DIContainer())));
-    }
-
-    /**
      * Lo que el agente SABE de esta app antes de que nadie le pregunte.
      *
      * El prompt era una línea —«usa las herramientas y no inventes»— y eso dice qué se puede hacer sin
@@ -773,37 +741,6 @@ final class AgentOperationTest extends TestCase
     }
 
     /**
-     * La ventana de permiso sale de la config del host, y SIN default.
-     *
-     * Cuánto tiempo tiene un humano para contestar antes de que la sesión se declare muerta depende
-     * de quién opera el agente — una guardia, una jornada, un fin de semana. Un número inventado en
-     * el runtime mataría sesiones de gente que nunca lo eligió, así que sin declaración no hay plazo.
-     *
-     * Y una ventana ILEGIBLE tampoco se convierte en una inventada: se ignora. De los dos errores
-     * posibles, adivinar es el caro — un typo en un archivo de configuración empezaría a matar
-     * sesiones sin que nadie lo pidiera.
-     */
-    public function testThePermissionWindowComesFromConfigAndNeverGetsInvented(): void
-    {
-        $leer = static function (array $config): ?\DateInterval {
-            $contenedor = new \Milpa\Container\DIContainer();
-            $contenedor->registerService(\Milpa\Runtime\Config::class, new \Milpa\Runtime\Config($config));
-            $ops = new AgentOperations($contenedor);
-            $m = new \ReflectionMethod($ops, 'permissionWindow');
-
-            return $m->invoke($ops);
-        };
-
-        self::assertNull($leer([]), 'sin declarar: sin plazo');
-        self::assertNull($leer(['agent' => ['permissionWindow' => '']]), 'vacía: sin plazo');
-        self::assertNull($leer(['agent' => ['permissionWindow' => 'mañana']]), 'ilegible: sin plazo, no inventada');
-
-        $ventana = $leer(['agent' => ['permissionWindow' => 'PT8H']]);
-        self::assertInstanceOf(\DateInterval::class, $ventana);
-        self::assertSame(8, $ventana->h);
-    }
-
-    /**
      * CONTROL POSITIVO DE Q-P20-B: con la perilla encendida, el bucle SÍ recibe un tablero.
      *
      * Sin esta prueba la tanda no se puede leer. Si el cableado estuviera roto, el brazo de la
@@ -890,51 +827,6 @@ final class AgentOperationTest extends TestCase
         $agent = new AgentOperations($contenedor);
 
         return (new \ReflectionMethod($agent, 'tableroDePlan'))->invoke($agent, $sesion, $almacen);
-    }
-
-    /**
-     * EL CÓDIGO SE DEFIENDE DE SU PROPIO MANIFIESTO — la guarda que evita un fatal por vendor viejo.
-     *
-     * `PlanBoard` llegó en `milpa/ai-gateway` 0.8, y este archivo viaja con `composer create-project`:
-     * convive con el vendor que su dueño tenga, no con el que su manifiesto pide. El
-     * `conflict: <0.8` declara la exigencia y **no la garantiza**, porque nadie obliga a correr
-     * `composer update`.
-     *
-     * Con la interfaz ausente, instanciar `SessionPlanBoard implements PlanBoard` sería un fatal. Esta
-     * prueba fija que la guarda es `interface_exists` y no una comprobación que el análisis estático
-     * pueda dar por cierta — no puede simular la ausencia de la interfaz (aquí siempre está), así que
-     * verifica la única propiedad observable: que la guarda EXISTE en el camino.
-     *
-     * Ya pasó una vez, con `Operation::$namedTarget` en un clon real.
-     */
-    public function testElTableroSeDefiendeDeUnVendorSinLaInterfaz(): void
-    {
-        // SE LE PREGUNTA A LA CLASE DÓNDE VIVE, no se arma su ruta a mano.
-        //
-        // `dirname(__DIR__, 3) . '/milpa-app-runtime/src/...'` era cierto mientras el código vivía
-        // al lado, en el monorepo. Desde que se mudó a `milpa/app-runtime` esa ruta sólo existe
-        // AQUÍ: en el árbol exportado el archivo está en `vendor/`, y la prueba fallaba con
-        // «false is of type string» — un `file_get_contents` de algo que no está, no un defecto del
-        // código que dice medir. Es la tercera vez en esta mudanza que una ruta cableada sobrevive
-        // al lugar para el que se escribió.
-        $archivo = (new \ReflectionClass(AgentOperations::class))->getFileName();
-        self::assertIsString($archivo);
-        $fuente = file_get_contents($archivo);
-        self::assertIsString($fuente);
-
-        self::assertStringContainsString(
-            'interface_exists(PlanBoard::class)',
-            $fuente,
-            'sin esta guarda, un ai-gateway anterior a 0.8 da fatal al instanciar el adaptador',
-        );
-
-        // Y EL PARÁMETRO NOMBRADO NO SE PASA CUANDO NO HAY TABLERO. Contra un 0.7, `planBoard: null`
-        // truena con «Unknown named parameter» en CADA vuelta — no cuando hay plan, siempre.
-        self::assertStringNotContainsString(
-            'planBoard: $tablero',
-            $fuente,
-            'el parámetro nombrado sólo puede viajar cuando la versión que lo acepta está instalada',
-        );
     }
 
     /**

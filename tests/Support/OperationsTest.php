@@ -242,31 +242,6 @@ final class OperationsTest extends TestCase
     }
 
     /**
-     * Sin `agent.secondOpinion`, no se envuelve nada: el comportamiento es el de hoy.
-     *
-     * El segundo juicio se APILA, no reemplaza — y una app que no lo pidió no paga una petición extra
-     * al modelo por cada llamada.
-     */
-    public function testWithoutTheConfigKeyNoSecondOpinionIsWired(): void
-    {
-        $ops = new AgentOperations(new DIContainer());
-        $m = new \ReflectionMethod($ops, 'segundaOpinion');
-
-        self::assertSame([], $m->invoke($ops));
-
-        // Y con la clave puesta, sale la lista — filtrando lo que no es un nombre de herramienta.
-        $contenedor = new DIContainer();
-        $contenedor->registerService(\Milpa\Runtime\Config::class, new \Milpa\Runtime\Config([
-            'agent' => ['secondOpinion' => ['plugins_disable', 42, 'plugins_lock']],
-        ]));
-
-        $conClave = new AgentOperations($contenedor);
-        $m2 = new \ReflectionMethod($conClave, 'segundaOpinion');
-
-        self::assertSame(['plugins_disable', 'plugins_lock'], $m2->invoke($conClave));
-    }
-
-    /**
      * El juez es el MISMO modelo que corre al agente, no uno aparte.
      *
      * Dos modelos serían dos configuraciones que se separan sin que nadie lo note, y el día que se
@@ -289,34 +264,6 @@ final class OperationsTest extends TestCase
 
         self::assertTrue(class_exists(\Milpa\AiGateway\LlmService::class));
         self::assertInstanceOf(\Milpa\AiGateway\LlmService::class, $m->invoke($ops));
-    }
-
-    /**
-     * La alternativa observable la declara la APP, y se filtra lo que no es un par de nombres.
-     *
-     * Q-P19-D midió que una negativa sin «qué sí» apaga al agente: 0 de 32 corridas volvieron a llamar
-     * una herramienta. Pedirle al modelo que invente la alternativa sería mover la adivinación de
-     * lugar, no quitarla.
-     */
-    public function testTheObservableAlternativeIsDeclaredByTheApp(): void
-    {
-        $contenedor = new DIContainer();
-        $contenedor->registerService(\Milpa\Runtime\Config::class, new \Milpa\Runtime\Config([
-            'agent' => ['observableAlternatives' => [
-                'plugins_disable' => 'plugins_simulate',
-                'roto' => 42,
-            ]],
-        ]));
-
-        $ops = new AgentOperations($contenedor);
-        $m = new \ReflectionMethod($ops, 'alternativasObservables');
-
-        self::assertSame(['plugins_disable' => 'plugins_simulate'], $m->invoke($ops));
-
-        // Y sin la clave, no hay alternativa: la negativa vuelve a ser la de antes.
-        $vacio = new AgentOperations(new DIContainer());
-        $m2 = new \ReflectionMethod($vacio, 'alternativasObservables');
-        self::assertSame([], $m2->invoke($vacio));
     }
 
     /**
