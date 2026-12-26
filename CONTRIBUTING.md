@@ -15,7 +15,7 @@ grows *from* this, not to the starting point itself (see "What this is NOT" in t
 ```bash
 composer install
 php bin/coa doctor      # boots the real kernel; must exit 0
-php -S localhost:8000 -t public   # then: curl -s -o /dev/null -w '%{http_code}' http://localhost:8000/  → 200
+php -S 127.0.0.1:8000 -t public public/router.php   # then: curl -s -o /dev/null -w '%{http_code}' http://localhost:8000/  → 200
 vendor/bin/phpunit      # the boot smoke test
 vendor/bin/php-cs-fixer fix --dry-run --diff
 vendor/bin/phpstan analyse src public

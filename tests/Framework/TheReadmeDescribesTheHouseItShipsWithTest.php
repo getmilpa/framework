@@ -66,6 +66,25 @@ final class TheReadmeDescribesTheHouseItShipsWithTest extends TestCase
         }
     }
 
+    /** Without a router, the built-in server of PHP 8.3 answers 404 for `/design/milpa-tokens.css`, which is a route and not a file. */
+    public function testEveryServerExampleHandsItsRequestsToAScript(): void
+    {
+        $examples = [];
+        foreach (['README.md', 'GUIDE.md', 'CONTRIBUTING.md'] as $document) {
+            preg_match_all('/php -S \S+.*?(?=[`)#]|$)/m', (string) @file_get_contents(self::ROOT . '/' . $document), $found);
+            foreach ($found[0] as $example) {
+                $examples[] = "{$document}: " . trim($example);
+            }
+        }
+        if ($examples === []) {
+            self::markTestSkipped('no document of this house starts the built-in server by hand');
+        }
+
+        foreach ($examples as $example) {
+            self::assertMatchesRegularExpression('# -t public public/\w+\.php$#', $example);
+        }
+    }
+
     public function testTheTwoFilesOfTheSmallestAppAnswerARequest(): void
     {
         if (preg_match('/^## Smaller than this: HTTP alone$(.*?)^## /ms', $this->readme(), $section) !== 1) {

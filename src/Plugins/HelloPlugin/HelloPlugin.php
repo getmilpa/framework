@@ -31,7 +31,7 @@ use Milpa\Runtime\Http\RouteProviderInterface;
 
 /**
  * The proof-of-life plugin: provides nothing, requires nothing, and contributes one
- * route (`GET /`) so `composer create-project` followed by `php -S localhost:8000 -t public`
+ * route (`GET /`) so `composer create-project` followed by `php bin/coa serve`
  * shows something alive immediately — zero database, zero configuration beyond this file and
  * `config/plugins.php`.
  *
