@@ -1,6 +1,13 @@
 # Changelog
 
 
+## [0.64.0](https://github.com/getmilpa/framework/compare/v0.63.0...v0.64.0) (2026-12-26)
+
+
+### Features
+
+* fast-path OperationsHttpPlugin, canonical IncomingRequestFactory, minimal-entry docs, and decomposed runtime test cleanup ([#216](https://github.com/getmilpa/framework/issues/216)) ([121d18a](https://github.com/getmilpa/framework/commit/121d18a2574c4dd2420445447b301c2c3212f329))
+
 ## [0.63.0](https://github.com/getmilpa/framework/compare/v0.62.0...v0.63.0) (2026-12-24)
 
 
