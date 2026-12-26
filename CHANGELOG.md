@@ -1,6 +1,13 @@
 # Changelog
 
 
+## [0.65.0](https://github.com/getmilpa/framework/compare/v0.64.1...v0.65.0) (2026-12-26)
+
+
+### Features
+
+* **http:** add opt-out NotFoundMiddleware and remove reflection on runtime internals in tests ([#222](https://github.com/getmilpa/framework/issues/222)) ([6e4182d](https://github.com/getmilpa/framework/commit/6e4182d18fced4ad4481095d92d07813aa4c3624))
+
 ## [0.64.1](https://github.com/getmilpa/framework/compare/v0.64.0...v0.64.1) (2026-12-26)
 
 
