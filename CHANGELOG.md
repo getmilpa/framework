@@ -1,6 +1,13 @@
 # Changelog
 
 
+## [0.64.1](https://github.com/getmilpa/framework/compare/v0.64.0...v0.64.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **tests:** accept both current and upcoming app-runtime MCP entry point contracts ([#220](https://github.com/getmilpa/framework/issues/220)) ([3333690](https://github.com/getmilpa/framework/commit/3333690a181497b9477399768bac14a498ddf6bf))
+
 ## [0.64.0](https://github.com/getmilpa/framework/compare/v0.63.0...v0.64.0) (2026-12-26)
 
 
