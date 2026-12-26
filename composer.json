@@ -69,6 +69,8 @@
     "scripts": {
         "post-create-project-cmd": [
             "@php tools/stamp-framework.php"
-        ]
+        ],
+        "phpstan": "phpstan analyse",
+        "test": "phpunit"
     }
 }
