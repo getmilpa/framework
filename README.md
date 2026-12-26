@@ -21,6 +21,15 @@ cd my-app
 php bin/coa
 ```
 
+To see it in a browser, start the server and open `http://localhost:8000/`:
+
+```bash
+php bin/coa serve
+```
+
+Without `pcntl` that prints the command to run instead. By hand it is `php -S 127.0.0.1:8000 -t public public/router.php`:
+the router matters, because the CSS under `/design/` is a route and not a file, and PHP 8.3 answers 404 for it without one.
+
 Run `php bin/coa house:start` for the house's current state and next steps. Enabling a capability
 requires `--sign`, which authorizes that exact call with your key. Preview it with `--dry-run`:
 
