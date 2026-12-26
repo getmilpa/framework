@@ -520,11 +520,12 @@ bin/coa                  the dispatcher — boots, projects, runs
 bin/mcp-server.php       the same operations, over MCP (hands to `coa mcp`)
 config/plugins.php       which plugins boot (a list you read in a diff)
 config/operations.php    which packages contribute operations
-config/http.php          which operations get an HTTP route (empty by default)
+config/http.php          which operations get an HTTP route (none by default), and the global middleware
 config/boot.php          the container, the plugin list, and the identity chain
 config/app.php           the config bag plugins read in boot()
 public/index.php         the HTTP entry point
 src/Http/IdentityChain.php  the principals index.php runs before the handler: Bearer, then passkey session
+src/Http/NotFoundMiddleware.php the body of a 404 nobody wrote one for; one line of config/http.php turns it off
 src/Http/IdentityWiring.php the registrations boot.php makes: the policy with milpa/auth, the Bearer with milpa/data
 src/Plugins/HelloPlugin  the welcome page and its design asset routes (fonts and files)
 src/Plugins/OperationsHttpPlugin  serves whatever config/http.php names

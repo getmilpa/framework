@@ -17,7 +17,7 @@ namespace App\Http;
 use Psr\Http\Server\MiddlewareInterface;
 
 /**
- * Reads the opt-in global PSR-15 middleware list from `config/http.php` (`'middleware' => [...]`).
+ * Reads the global PSR-15 middleware list from `config/http.php` (`'middleware' => [...]`).
  *
  * Shared by `public/index.php` and `public/worker.php` so classic and worker runtimes compose the
  * exact same HTTP pipeline with zero duplication (greenhouse decisions/0650). When `'middleware'`
