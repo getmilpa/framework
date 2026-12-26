@@ -15,178 +15,118 @@ declare(strict_types=1);
 namespace App\Tests\Operations;
 
 use App\Tests\Support\OptIn;
+use Milpa\Agent\AutonomyMode;
+use Milpa\Agent\SessionStore;
 use Milpa\AppRuntime\Operations\AgentOperations;
+use Milpa\AppRuntime\Support\Operations;
+use Milpa\EventStore\InMemoryEventStore;
+use Milpa\Runtime\Kernel;
+use Milpa\ToolRuntime\ToolRegistry;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
 
 /**
  * What this app hands its agent, once its catalogue is filtered.
  *
- * How the runtime reads a petition is measured in `milpa/app-runtime`, which owns it.
+ * It is asked the way anybody asks it, through the catalogue the runtime publishes. How the runtime reads a petition,
+ * and what it withdraws from operations added by hand, is measured in `milpa/app-runtime`, which owns it.
  */
 final class WhatTheAgentFindsOnItsTableTest extends TestCase
 {
-    /**
-     * EL FILTRO DE LECTURA NO SE LLEVA EL CUADERNO.
-     *
-     * `plan` y `todo` declaran `mutating: true` —apendan— pero su efecto es sobre la bitácora de la
-     * sesión, no sobre el mundo. Filtrarlas en modo lectura era una variable oculta: dos mesas que
-     * difieren en lo destructivo Y en la contabilidad no permiten atribuir nada a lo primero.
-     */
-    public function testTheReadOnlyFilterKeepsTheBookkeepingOnTheTable(): void
+    /** The control is the same table without the filter: a verb that was never there would pass for a filtered one. */
+    public function testARequestReadAsAReadIsNotOfferedWhatMutates(): void
     {
-        // Kernel PROPIO, no el memoizado: el registro de herramientas del compartido ya trae el
-        // catálogo completo que otras pruebas proyectaron, y contra él la aserción negativa mediría
-        // el orden de la suite y no el filtro.
-        $raiz = \dirname(__DIR__, 2);
-        /** @var array{container: \Milpa\Interfaces\Di\DIContainerInterface, plugins: list<class-string>} $boot */
-        $boot = require $raiz . '/config/boot.php';
-        /** @var array<string, mixed> $config */
-        $config = require $raiz . '/config/app.php';
-        $kernel = \Milpa\Runtime\Kernel::boot([
-            'root' => $raiz,
-            'plugins' => $boot['plugins'],
-            'config' => $config,
-            'container' => $boot['container'],
-            'toolRegistry' => new \Milpa\ToolRuntime\ToolRegistry(new \Psr\Log\NullLogger()),
-        ]);
-        // El Kernel no se auto-registra: en producción lo hace `Application` (línea del boot de coa),
-        // y aquí lo hacemos nosotros — sin esto, `toolsOfThisApp` contesta que no hay app.
-        $boot['container']->registerService(\Milpa\Runtime\Kernel::class, $kernel);
-        $agente = new AgentOperations($kernel->container());
+        $agent = new AgentOperations($this->kernel()->container());
 
-        $cuaderno = new \Milpa\Command\Operation(
-            name: 'plan',
-            description: 'El plan de esta sesión',
-            handler: static fn (array $i): array => ['ok' => true],
-            inputSchema: ['type' => 'object', 'properties' => []],
-            mutating: true,
-        );
+        self::assertContains('plugins_disable', self::tools($agent, []));
 
-        $m = new \ReflectionMethod($agente, 'toolsOfThisApp');
-        $registry = $m->invoke($agente, [$cuaderno], true);
-
-        self::assertInstanceOf(\Milpa\ToolRuntime\ToolRegistry::class, $registry);
-        $nombres = array_column($registry->getToolSummaries(), 'name');
-
-        self::assertContains('plan', $nombres, 'el cuaderno se queda aunque el catálogo esté en modo lectura');
-        self::assertNotContains('plugins_disable', $nombres, 'y lo destructivo sí se filtra');
+        $reads = self::tools($agent, ['reads' => true]);
+        self::assertContains('plugins_list', $reads);
+        self::assertNotContains('plugins_disable', $reads);
     }
 
     /**
-     * EL PISO DEL FILTRO, CONSTRUIDO — se mide sin que la superficie de agente exista (evidence/0108).
+     * THE READ FILTER LEAVES THE NOTEBOOK.
      *
-     * ── POR QUÉ HIZO FALTA CONSTRUIRLO ───────────────────────────────────────────────────────────
-     *
-     * La prueba de abajo afirma que `agent_answer` y `agent_mode` NO están en el catálogo del agente, y
-     * evidence/0107 midió que en un recién nacido eso **no puede fallar**: no están porque
-     * `milpa/agent` no está, no porque el filtro los retire. Borrando el filtro, el arm pelón seguía
-     * verde (evidence/0106, M4). Dos aserciones que esta casa presentó como piso y no medían nada.
-     *
-     * ── LA CONSTRUCCIÓN ──────────────────────────────────────────────────────────────────────────
-     *
-     * `toolsOfThisApp()` fusiona `$extra` en el catálogo **antes** de aplicar el filtro, así que el
-     * sujeto se puede FABRICAR: una `Operation` llamada `agent:answer` es un objeto, no un paquete. Con
-     * las sintéticas dentro, la aguja SÍ puede estar presente — y entonces la negación mide.
-     *
-     * Los tres nombres van LITERALES y no leídos de la lista del código: leerlos volvería la prueba
-     * circular y mutar el filtro nunca la pondría roja, que es justo lo que se quiere que pase.
+     * `plan` and `todo` declare `mutating: true` because they append, but to the record of the session and not to the
+     * world. Without them, two tables would differ in what destroys AND in the bookkeeping, and nothing measured
+     * between them could be put down to the first.
      */
-    public function testTheWithdrawalFilterIsMeasuredWithNoAgentSurfaceInstalled(): void
+    public function testTheReadFilterLeavesTheNotebookOfTheSession(): void
     {
-        $raiz = \dirname(__DIR__, 2);
-        /** @var array{container: \Milpa\Interfaces\Di\DIContainerInterface, plugins: list<class-string>} $boot */
-        $boot = require $raiz . '/config/boot.php';
-        /** @var array<string, mixed> $config */
-        $config = require $raiz . '/config/app.php';
-        $kernel = \Milpa\Runtime\Kernel::boot([
-            'root' => $raiz,
-            'plugins' => $boot['plugins'],
-            'config' => $config,
-            'container' => $boot['container'],
-            'toolRegistry' => new \Milpa\ToolRuntime\ToolRegistry(new \Psr\Log\NullLogger()),
-        ]);
-        $boot['container']->registerService(\Milpa\Runtime\Kernel::class, $kernel);
-        $agente = new AgentOperations($kernel->container());
+        if (!OptIn::available(OptIn::SESSIONS, 'Milpa\EventStore\InMemoryEventStore')) {
+            return;
+        }
 
-        $sintetica = static fn (string $nombre): \Milpa\Command\Operation => new \Milpa\Command\Operation(
-            name: $nombre,
-            description: 'sintética de evidence/0108',
-            handler: static fn (array $i): array => ['ok' => true],
-            inputSchema: ['type' => 'object', 'properties' => [], 'required' => []],
-        );
+        $store = new SessionStore(new InMemoryEventStore());
+        $store->start('notebook', 'a goal', AutonomyMode::Auto);
+        $container = $this->kernel()->container();
+        $container->registerService(SessionStore::class, $store);
 
-        $m = new \ReflectionMethod($agente, 'toolsOfThisApp');
-        $registro = $m->invoke($agente, [
-            $sintetica('agent:answer'),
-            $sintetica('agent:mode'),
-            $sintetica('agent:discard'),
-            $sintetica('cuaderno:apunte'),
-        ], false);
+        $reads = self::tools(new AgentOperations($container), ['session' => 'notebook', 'reads' => true]);
 
-        self::assertInstanceOf(\Milpa\ToolRuntime\ToolRegistry::class, $registro);
-        $nombres = array_column($registro->getToolSummaries(), 'name');
-
-        // EL CONTROL, primero: si la inocua tampoco llegó, «retiradas» significaba «ignoradas» y el
-        // resto de esta prueba no mediría el filtro sino que `$extra` se descarta.
-        self::assertContains('cuaderno_apunte', $nombres, 'las sintéticas sí entran al catálogo');
-
-        // Y ahora la aserción MIDE, porque su aguja estaba presente antes del filtro.
-        self::assertNotContains('agent_answer', $nombres, 'la respuesta a la pausa es del humano');
-        self::assertNotContains('agent_mode', $nombres, 'la autonomía la concede quien gobierna');
-        self::assertNotContains('agent_discard', $nombres, 'y un padre no cierra la sesión pausada de su hijo');
+        self::assertContains('plan', $reads);
+        self::assertContains('todo', $reads);
+        self::assertNotContains('plugins_disable', $reads);
     }
 
     /**
-     * LAS OPERACIONES QUE ADJUDICAN SESIONES NO SON HERRAMIENTAS DEL ADJUDICADO.
+     * THE VERBS THAT JUDGE A SESSION ARE NOT TOOLS OF WHOEVER IS JUDGED.
      *
-     * `agent:answer` y `agent:mode` estaban en el catálogo del propio agente, con el mensaje de pausa
-     * entregándole la sintaxis exacta para contestarse «sí» a sí mismo o subirse solo a `auto`. Lo
-     * encontró la revisión adversaria de Q-P19-M: habría vuelto teatro el contrato de ADR-0044 —
-     * toda pregunta al humano era contestable por el actor gobernado.
+     * `agent:answer` and `agent:mode` were in the agent's own catalogue, and the pause message gave it the exact words
+     * to answer «yes» to itself, or to raise itself to `auto`: every question to a person could be answered by the
+     * governed actor. Without `milpa/agent` the house does not have them, so their absence would measure nothing: the
+     * control asks the house first.
      */
-    public function testSessionAdjudicationOperationsAreNotToolsOfTheAgent(): void
+    public function testTheVerbsThatJudgeASessionAreNotToolsOfTheAgent(): void
     {
         if (!OptIn::available(OptIn::SESSIONS)) {
             return;
         }
 
-        // SIN `needs()` A PROPÓSITO, Y CUESTA DECIRLO (evidence/0105). El parche que gateó los 35
-        // métodos de frontera le puso `needs()` encima a ESTE, que ya estaba partido con `has()` —y
-        // con eso el método saltaba entero en un recién nacido, tirando justo las dos aserciones de
-        // piso que evidence/0092 existía para conservar. Es la lección de evidence/0080 otra vez:
-        // una regla aplicada en masa comete errores en masa. El piso va abajo, fuera de toda guarda.
+        $kernel = $this->kernel();
+        $house = array_map(static fn ($operation): string => $operation->name, Operations::all($kernel, $kernel->root()));
+        $tools = self::tools(new AgentOperations($kernel->container()), []);
 
-        $raiz = \dirname(__DIR__, 2);
+        foreach (['agent:answer' => 'agent_answer', 'agent:mode' => 'agent_mode', 'agent:discard' => 'agent_discard'] as $operation => $tool) {
+            self::assertContains($operation, $house);
+            self::assertNotContains($tool, $tools);
+        }
+        self::assertContains('agent_sessions', $tools, 'reading the sessions stays');
+    }
+
+    /**
+     * The names of the tools in the catalogue the runtime answers.
+     *
+     * @param array<string, mixed> $input
+     *
+     * @return list<string>
+     */
+    private static function tools(AgentOperations $agent, array $input): array
+    {
+        $catalogue = $agent->catalogueFor($input);
+        self::assertTrue($catalogue['ok'], (string) ($catalogue['error'] ?? ''));
+
+        return array_column($catalogue['tools'], 'name');
+    }
+
+    /** A kernel of its own: these tests register a store in the container, and the shared one keeps what it is given. */
+    private function kernel(): Kernel
+    {
+        $root = \dirname(__DIR__, 2);
         /** @var array{container: \Milpa\Interfaces\Di\DIContainerInterface, plugins: list<class-string>} $boot */
-        $boot = require $raiz . '/config/boot.php';
+        $boot = require $root . '/config/boot.php';
         /** @var array<string, mixed> $config */
-        $config = require $raiz . '/config/app.php';
-        $kernel = \Milpa\Runtime\Kernel::boot([
-            'root' => $raiz,
+        $config = require $root . '/config/app.php';
+        $kernel = Kernel::boot([
+            'root' => $root,
             'plugins' => $boot['plugins'],
             'config' => $config,
             'container' => $boot['container'],
-            'toolRegistry' => new \Milpa\ToolRuntime\ToolRegistry(new \Psr\Log\NullLogger()),
+            'toolRegistry' => new ToolRegistry(new NullLogger()),
         ]);
-        $boot['container']->registerService(\Milpa\Runtime\Kernel::class, $kernel);
-        $agente = new AgentOperations($kernel->container());
+        $boot['container']->registerService(Kernel::class, $kernel);
 
-        $m = new \ReflectionMethod($agente, 'toolsOfThisApp');
-        $registry = $m->invoke($agente, [], false);
-        self::assertInstanceOf(\Milpa\ToolRuntime\ToolRegistry::class, $registry);
-        $nombres = array_column($registry->getToolSummaries(), 'name');
-
-        // LAS DOS NEGATIVAS SE FUERON, Y NO POR SOBRAR (evidence/0126).
-        //
-        // evidence/0107 midió que `assertNotContains('agent_answer')` y su gemela **no podían fallar**
-        // aquí: en un recién nacido no hay `agent_answer` porque falta `milpa/agent`, no porque el
-        // filtro lo retire — y evidence/0106 lo probó borrando el filtro sin que el arm pelón se
-        // moviera. Lo que las reemplaza no es un `has()`: es
-        // `testTheWithdrawalFilterIsMeasuredWithNoAgentSurfaceInstalled`, que FABRICA las adjudicantes
-        // y por eso su aguja sí puede estar presente. Dejarlas aquí sería medir dos veces lo que una
-        // mide mejor.
-        //
-        // With sessions installed the real read must still be offered.
-        self::assertContains('agent_sessions', $nombres, 'las lecturas de sesión sí se quedan');
+        return $kernel;
     }
 }

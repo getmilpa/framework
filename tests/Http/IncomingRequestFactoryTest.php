@@ -16,7 +16,7 @@ namespace App\Tests\Http;
 
 use App\Http\IncomingRequestFactory;
 use Nyholm\Psr7\Factory\Psr17Factory;
-use Nyholm\Psr7Server\ServerRequestCreator;
+use PHPUnit\Framework\Attributes\BackupGlobals;
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
@@ -45,12 +45,32 @@ final class IncomingRequestFactoryTest extends TestCase
     public function testTheRuleIsTheOneOfTheHttpPackage(): void
     {
         $psr17 = new Psr17Factory();
-        $factory = (new \ReflectionProperty(ServerRequestCreator::class, 'serverRequestFactory'))->getValue(IncomingRequestFactory::creator($psr17));
-        self::assertInstanceOf(\Milpa\Http\Server\IncomingRequestFactory::class, $factory);
+        $server = ['REQUEST_METHOD' => 'POST', 'HTTP_HOST' => 'localhost:8000', 'REQUEST_URI' => '/x?a=1'];
+        foreach ([[], ['Host' => 'localhost:8000'], ['Host' => ['localhost', 'other.example']], ['Accept' => 'text/html']] as $headers) {
+            $ours = IncomingRequestFactory::creator($psr17)->fromArrays($server, $headers);
+            $theirs = \Milpa\Http\Server\IncomingRequestFactory::creator($psr17)->fromArrays($server, $headers);
+
+            self::assertSame($theirs->getHeaders(), $ours->getHeaders());
+            self::assertSame((string) $theirs->getUri(), (string) $ours->getUri());
+            self::assertSame($theirs->getMethod(), $ours->getMethod());
+        }
 
         $request = (new IncomingRequestFactory($psr17))->createServerRequest('GET', 'http://localhost:8000/', ['REQUEST_TIME' => 1]);
         self::assertFalse($request->hasHeader('Host'));
         self::assertSame(['REQUEST_TIME' => 1], $request->getServerParams());
         self::assertSame('http://localhost:8000/', (string) $request->getUri());
+    }
+
+    /** The way `public/index.php` reads it: the router is handed the one Host the client sent, and not a second one. */
+    #[BackupGlobals(true)]
+    public function testTheRequestOfTheServerCarriesItsHostOnce(): void
+    {
+        $_SERVER = ['REQUEST_METHOD' => 'GET', 'HTTP_HOST' => 'localhost:8000', 'REQUEST_URI' => '/hours?day=1', 'QUERY_STRING' => 'day=1', 'HTTP_ACCEPT' => 'text/html'];
+
+        $request = IncomingRequestFactory::creator(new Psr17Factory())->fromGlobals();
+
+        self::assertSame(['localhost:8000'], $request->getHeader('Host'));
+        self::assertSame('http://localhost:8000/hours?day=1', (string) $request->getUri());
+        self::assertSame('text/html', $request->getHeaderLine('Accept'));
     }
 }

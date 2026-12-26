@@ -166,16 +166,9 @@ final class OperationsTest extends TestCase
     {
         $kernel = $this->kernel();
 
-        $agente = new AgentOperations($kernel->container());
-        $reflexion = new \ReflectionMethod($agente, 'toolsOfThisApp');
-        /** @var ToolRegistry|null $registry */
-        $registry = $reflexion->invoke($agente);
-
-        self::assertInstanceOf(ToolRegistry::class, $registry);
-        $herramientas = array_map(
-            static fn ($d): string => $d->name,
-            $registry->getToolDefinitions(),
-        );
+        $catalogue = (new AgentOperations($kernel->container()))->catalogueFor([]);
+        self::assertTrue($catalogue['ok']);
+        $herramientas = array_column($catalogue['tools'], 'name');
 
         // PISO: que el agente vea el catálogo de esta app se mide con cero opt-ins.
         self::assertContains('plugins_list', $herramientas);
@@ -259,11 +252,15 @@ final class OperationsTest extends TestCase
             'agent' => ['baseUrl' => 'https://model.example', 'model' => 'qwen3-coder:30b'],
         ]));
 
-        $ops = new AgentOperations($contenedor);
-        $m = new \ReflectionMethod($ops, 'llm');
+        $ops = new class ($contenedor) extends AgentOperations {
+            public function judge(): ?object
+            {
+                return $this->llm();
+            }
+        };
 
         self::assertTrue(class_exists(\Milpa\AiGateway\LlmService::class));
-        self::assertInstanceOf(\Milpa\AiGateway\LlmService::class, $m->invoke($ops));
+        self::assertInstanceOf(\Milpa\AiGateway\LlmService::class, $ops->judge());
     }
 
     /**
