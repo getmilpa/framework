@@ -16,6 +16,7 @@ namespace App\Tests\Http;
 
 use App\Tests\Support\OptIn;
 use App\Plugins\OperationsHttpPlugin\OperationsHttpPlugin;
+use Milpa\AppRuntime\Support\Operations;
 use Milpa\Command\Operation;
 use Milpa\Console\Http\HttpProjector;
 use Milpa\Command\OperationHttpPolicy;
@@ -244,6 +245,50 @@ final class OperationsHttpTest extends TestCase
         self::assertCount(1, $rutas);
         self::assertSame('plugins.enable', $rutas[0]->name);
         self::assertSame([\Milpa\Http\HttpMethod::POST], $rutas[0]->methods, 'muta, así que POST');
+    }
+
+    /**
+     * A verb of a plugin is served without building the rest of the house, when the runtime knows how.
+     *
+     * Every request reads what `config/http.php` serves, so a provider of `config/operations.php` that nobody exposes
+     * was built once per request. An older runtime has no way to narrow it, and answers the same operation.
+     */
+    public function testAVerbOfAPluginIsServedWithoutBuildingTheRestOfTheHouse(): void
+    {
+        $this->houseWithAProviderThatSaysWhenItIsBuilt();
+        $this->expose('plugins.list');
+
+        self::assertSame(['plugins.list'], $this->exposed());
+        self::assertSame(!method_exists(Operations::class, 'declaredForNames'), BuiltProvider::$built);
+    }
+
+    /** Whatever a plugin does not answer is looked for in the whole house, and named by it when nobody does. */
+    public function testWhateverAPluginDoesNotAnswerIsLookedForInTheWholeHouse(): void
+    {
+        $this->houseWithAProviderThatSaysWhenItIsBuilt();
+        $this->expose('plugins.list', 'shelf.read');
+        self::assertSame(['plugins.list', 'shelf.read'], $this->exposed());
+        self::assertTrue(BuiltProvider::$built);
+
+        $this->expose('*');
+        self::assertContains('shelf.read', $this->exposed(), 'the wildcard asks for every one of them');
+
+        $this->expose('plugins.list', 'nobody');
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessageMatches('/«nobody».*plugins\.list.*shelf\.read/s');
+        $this->exposed();
+    }
+
+    private function houseWithAProviderThatSaysWhenItIsBuilt(): void
+    {
+        BuiltProvider::$built = false;
+        file_put_contents($this->tmp . '/config/operations.php', "<?php\n\nreturn [\\" . BuiltProvider::class . "::class];\n");
+    }
+
+    /** @return list<string> */
+    private function exposed(): array
+    {
+        return array_map(static fn (Operation $operation): string => $operation->name, $this->plugin()->exposedOperations());
     }
 
     /**
