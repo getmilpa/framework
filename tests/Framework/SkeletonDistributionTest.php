@@ -30,6 +30,18 @@ final class SkeletonDistributionTest extends TestCase
         return \dirname(__DIR__, 2);
     }
 
+    /**
+     * What a new house is born with in `config/http.php`: no route published, no document, and the one line that gives
+     * a 404 its body. It is asked here and not in a test of the house, because a house may take that line out.
+     */
+    public function testANewHouseIsBornPublishingNothingAndSayingWhatItDoesNotFind(): void
+    {
+        self::assertSame(
+            ['expose' => [], 'openapi' => false, 'middleware' => [\App\Http\NotFoundMiddleware::class]],
+            require self::root() . '/config/http.php',
+        );
+    }
+
     /** release-please must bump the shipped stamp, or it goes stale on the next release. */
     public function testReleasePleaseBumpsTheShippedFrameworkVersion(): void
     {

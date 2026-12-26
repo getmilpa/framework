@@ -26,6 +26,7 @@ use Milpa\Agent\PendingQuestion;
 use Milpa\Agent\SessionStore;
 use Milpa\EventStore\EventStoreInterface;
 use Milpa\EventStore\InMemoryEventStore;
+use Milpa\Interfaces\Di\DIContainerInterface;
 use Milpa\Runtime\Kernel;
 use PHPUnit\Framework\TestCase;
 
@@ -350,7 +351,7 @@ final class AgentOperationTest extends TestCase
      */
     public function testTheSystemPromptSaysHowThisAppIsBuilt(): void
     {
-        $prompt = $this->promptDeSistema(new AgentOperations(new DIContainer()));
+        $prompt = $this->promptDeSistema(new DIContainer());
 
         self::assertStringContainsString('config/app.php', $prompt);
         self::assertStringContainsString('storage', $prompt);
@@ -377,7 +378,7 @@ final class AgentOperationTest extends TestCase
             new \Milpa\Runtime\Config(['agent' => ['instructions' => 'Los precios de esta app van en centavos.']]),
         );
 
-        $prompt = $this->promptDeSistema(new AgentOperations($contenedor));
+        $prompt = $this->promptDeSistema($contenedor);
 
         self::assertStringContainsString('van en centavos', $prompt);
     }
@@ -434,7 +435,7 @@ final class AgentOperationTest extends TestCase
     {
         $kernel = \App\Tests\Support\OperationsTest::bootedKernel();
 
-        $prompt = $this->promptDeSistema(new AgentOperations($kernel->container()));
+        $prompt = $this->promptDeSistema($kernel->container());
 
         // Estructura, no idioma: la caminata real produce un prompt no vacío que incluye el contexto
         // de la casa (la clave 'storage' del bloque de almacenamiento) — sin fijar la copia base de
@@ -443,9 +444,26 @@ final class AgentOperationTest extends TestCase
         self::assertStringContainsString('storage', $prompt);
     }
 
-    private function promptDeSistema(AgentOperations $proveedor): string
+    private function promptDeSistema(DIContainerInterface $container): string
     {
-        return (string) (new \ReflectionMethod($proveedor, 'systemPrompt'))->invoke($proveedor);
+        return $this->extended($container)->prompt();
+    }
+
+    /** What an app that extends the group can reach: the prompt of a leg and the plan it puts back. */
+    private function extended(DIContainerInterface $container): object
+    {
+        return new class ($container) extends AgentOperations {
+            /** @param list<string> $tools the ones that really travel in the run */
+            public function prompt(array $tools = []): string
+            {
+                return $this->systemPrompt($tools);
+            }
+
+            public function board(string $session, ?SessionStore $store): ?object
+            {
+                return $this->tableroDePlan($session, $store);
+            }
+        };
     }
 
     /**
@@ -824,9 +842,7 @@ final class AgentOperationTest extends TestCase
             new \Milpa\Runtime\Config(['agent' => ['reprojectPlan' => $encendida]]),
         );
 
-        $agent = new AgentOperations($contenedor);
-
-        return (new \ReflectionMethod($agent, 'tableroDePlan'))->invoke($agent, $sesion, $almacen);
+        return $this->extended($contenedor)->board($sesion, $almacen);
     }
 
     /**
@@ -897,10 +913,8 @@ final class AgentOperationTest extends TestCase
         // NO SE LE ORDENA LO QUE NO SE LE DIO. La orden de plan nombra `plan` y `todo`; en un app donde
         // no se registran, no viajan (greenhouse evidence/0172, app-runtime v0.25.0). Estructural: sin
         // herramientas el prompt difiere del que sí las lleva, sin nombrar la copia.
-        if ((new \ReflectionMethod(AgentOperations::class, 'systemPrompt'))->getNumberOfParameters() > 0) {
-            $sinHerramientas = $this->promptCon([], herramientas: []);
-            self::assertNotSame($conPlan, $sinHerramientas, 'sin las herramientas, la orden de plan no se manda');
-        }
+        $sinHerramientas = $this->promptCon([], herramientas: []);
+        self::assertNotSame($conPlan, $sinHerramientas, 'sin las herramientas, la orden de plan no se manda');
 
         $puntero = $this->promptCon(['architectureSummary' => 'pointer']);
         self::assertNotSame($conPlan, $puntero, 'el modo cambia lo que se manda');
@@ -926,24 +940,7 @@ final class AgentOperationTest extends TestCase
             new \Milpa\Runtime\Config(['agent' => $agente]),
         );
 
-        $operaciones = new class ($contenedor) extends AgentOperations {
-            /**
-             * EL ESQUELETO CONVIVE CON EL VENDOR QUE SU DUEÑO TENGA, no con el que su manifiesto
-             * pide. `systemPrompt()` ganó un parámetro en app-runtime v0.25.0, y llamarlo con
-             * argumentos contra un vendor anterior es un fatal en CADA corrida — el mismo modo de
-             * falla que este archivo ya documenta para `planBoard`.
-             *
-             * @param list<string> $herramientas las que de verdad viajan en la corrida
-             */
-            public function prompt(array $herramientas = []): string
-            {
-                $recibeHerramientas = (new \ReflectionMethod($this, 'systemPrompt'))->getNumberOfParameters() > 0;
-
-                return $recibeHerramientas ? $this->systemPrompt($herramientas) : $this->systemPrompt();
-            }
-        };
-
-        return $operaciones->prompt($herramientas);
+        return $this->extended($contenedor)->prompt($herramientas);
     }
 
     /**

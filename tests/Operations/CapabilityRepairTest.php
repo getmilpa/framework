@@ -17,6 +17,7 @@ namespace App\Tests\Operations;
 use App\Tests\Support\OptIn;
 use Milpa\AppRuntime\Operations\CapabilityOperations;
 use Milpa\Command\Operation;
+use Milpa\DevTools\Doctor\Repair;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -39,18 +40,40 @@ final class CapabilityRepairTest extends TestCase
     }
 
     /**
-     * @param array<string, mixed> $entrada
-     * @param list<string>         $recomendados
+     * The decision the operation and `coa repair` share, asked of this house with a diagnosis and a runner of the test.
+     *
+     * @param array{package?: string, dry_run?: bool} $entrada
+     * @param list<string>                            $recomendados
      *
      * @return array<string, mixed>
      */
     private function reparar(array $entrada, array $recomendados, ?callable $corredor = null): array
     {
-        /** @var array<string, mixed> $r */
-        $r = (new \ReflectionMethod(CapabilityOperations::class, 'repair'))
-            ->invoke(new CapabilityOperations(), $entrada, $recomendados, $corredor);
+        return Repair::apply(\dirname(__DIR__, 2), $entrada['package'] ?? '', $entrada['dry_run'] ?? false, $recomendados, $corredor);
+    }
 
-        return $r;
+    /** What cannot run is not offered: the operation is in the group exactly where the repair is installed. */
+    public function testTheOperationIsOfferedExactlyWhereItCanRun(): void
+    {
+        $names = array_map(static fn (Operation $op): string => $op->name, (new CapabilityOperations())->operations());
+
+        self::assertSame(OptIn::has(OptIn::REPAIR), \in_array('repair', $names, true));
+        self::assertContains('capabilities:enable', $names);
+    }
+
+    /** The operation takes the package it was given to that decision, about this house and what it diagnoses today. */
+    public function testTheOperationAsksThatDecisionAboutThisHouse(): void
+    {
+        if (!OptIn::available(OptIn::REPAIR)) {
+            return;
+        }
+
+        foreach ([['package' => 'vendor/nobody'], ['package' => 'vendor/nobody', 'dry_run' => true], []] as $input) {
+            $answer = ($this->operacion('repair')->handler)($input);
+
+            self::assertFalse($answer['ok']);
+            self::assertSame(Repair::apply(\dirname(__DIR__, 2), $input['package'] ?? '', $input['dry_run'] ?? false), $answer);
+        }
     }
 
     /**
@@ -271,12 +294,17 @@ final class CapabilityRepairTest extends TestCase
     /** En seco no se verifica nada: no se instaló nada que pudiera romper el arranque. */
     public function testADryRunDoesNotPretendToHaveCheckedTheBoot(): void
     {
+        if (!OptIn::available(OptIn::REPAIR)) {
+            return;
+        }
+
         $r = $this->reparar(
             ['package' => 'milpa/mcp-server', 'dry_run' => true],
             ['milpa/mcp-server'],
             static fn (string $cmd): array => self::fail('un ensayo no debe verificar arranque'),
         );
 
+        self::assertTrue($r['ok']);
         self::assertArrayNotHasKey('boots', $r);
     }
 }

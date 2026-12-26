@@ -14,6 +14,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Http;
 
+use App\Tests\Support\TemporaryDirectory;
+use Milpa\Attributes\PluginMetadata;
+use Milpa\Command\CommandProvider;
 use Milpa\Command\Effect\Authority;
 use Milpa\Command\Effect\EffectProfile;
 use Milpa\Command\Effect\Externality;
@@ -21,8 +24,13 @@ use Milpa\Command\Effect\Reversibility;
 use Milpa\Command\Effect\Subject;
 use Milpa\Command\Effect\Mutation;
 use Milpa\Command\Operation;
+use Milpa\Command\OperationHttpPolicy;
+use Milpa\Container\DIContainer;
+use Milpa\Http\Routing\Route;
 use App\Plugins\OperationsHttpPlugin\OperationsHttpPlugin;
 use PHPUnit\Framework\TestCase;
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\ServerRequestInterface;
 
 /**
  * 🚨 AN OPERATION THAT DEMANDS CONSENT MUST NOT BE PUBLISHED WITHOUT SOMEBODY TO JUDGE WHO IS CALLING.
@@ -50,7 +58,7 @@ final class ConsentDemandsIdentityAtBootTest extends TestCase
         $this->expectException(\RuntimeException::class);
         $this->expectExceptionMessage('exigen consentimiento y no declaran scope ni permiso (secret:write)');
 
-        $this->assertGuarded([$this->consenting('secret:write')], hayPolitica: false);
+        $this->publish([$this->consenting('secret:write')], hayPolitica: false);
     }
 
     /**
@@ -70,13 +78,13 @@ final class ConsentDemandsIdentityAtBootTest extends TestCase
         $this->expectException(\RuntimeException::class);
         $this->expectExceptionMessage('ninguna Milpa\Command\OperationHttpPolicy puede juzgarlas');
 
-        $this->assertGuarded([$this->consenting('secret:write')], hayPolitica: true);
+        $this->publish([$this->consenting('secret:write')], hayPolitica: true);
     }
 
     /** And one that DECLARES a scope is publishable with a policy — that is what a policy is for. */
     public function testAScopedOperationIsPublishableWithAPolicy(): void
     {
-        $this->assertGuarded([
+        $this->publish([
             new Operation(
                 name: 'scoped:op',
                 description: 'declares what a policy can exact',
@@ -92,11 +100,12 @@ final class ConsentDemandsIdentityAtBootTest extends TestCase
         $this->expectException(\RuntimeException::class);
         $this->expectExceptionMessage('scoped:op');
 
-        $this->assertGuarded([
+        $this->publish([
             new Operation(
                 name: 'scoped:op',
                 description: 'demands a scope and no consent',
                 handler: static fn (): array => ['ok' => true],
+                effects: EffectProfile::readOnly(), // unclassified, it would be refused for its consent and not for its scope
                 scopes: ['some:scope'],
             ),
         ], hayPolitica: false);
@@ -118,7 +127,7 @@ final class ConsentDemandsIdentityAtBootTest extends TestCase
      */
     public function testAReadThatClassifiedItselfAsHarmlessNeedsNoPolicy(): void
     {
-        $this->assertGuarded([
+        $this->publish([
             new Operation(
                 name: 'plain:read',
                 description: 'asks nothing of the caller, and says so on every axis',
@@ -146,17 +155,58 @@ final class ConsentDemandsIdentityAtBootTest extends TestCase
         );
     }
 
-    /** @param list<Operation> $exposed */
-    private function assertGuarded(array $exposed, bool $hayPolitica): void
+    /**
+     * Name them in `config/http.php` of a house that declares them, and ask its plugin for the routes.
+     *
+     * @param list<Operation> $exposed
+     */
+    private function publish(array $exposed, bool $hayPolitica): void
     {
-        $method = new \ReflectionMethod(OperationsHttpPlugin::class, 'assertGuarded');
-        self::assertNull($method->invoke($this->plugin(), $exposed, $hayPolitica));
+        $names = array_map(static fn (Operation $operation): string => $operation->name, $exposed);
+        $directory = new TemporaryDirectory();
+        mkdir($directory->path . '/config', 0o700);
+        file_put_contents($directory->path . '/config/plugins.php', "<?php\n\nreturn [];\n");
+        file_put_contents($directory->path . '/config/operations.php', "<?php\n\nreturn [\\" . DeclaredProvider::class . "::class];\n");
+        file_put_contents($directory->path . '/config/http.php', "<?php\n\nreturn " . var_export(['expose' => $names], true) . ";\n");
+        DeclaredProvider::$declared = $exposed;
+
+        $container = new DIContainer();
+        if ($hayPolitica) {
+            $container->registerService(OperationHttpPolicy::class, new class () implements OperationHttpPolicy {
+                public function enforce(Operation $op, ServerRequestInterface $request): ?ResponseInterface
+                {
+                    return null;
+                }
+            });
+        }
+        $plugin = new #[PluginMetadata(version: '0.1.0', author: 'milpa/framework', site: 'https://github.com/getmilpa/framework', name: 'GuardedOperationsHttp', type: 'Web')] class ($container) extends OperationsHttpPlugin {
+            public static string $root = '';
+
+            protected function appRoot(): string
+            {
+                return static::$root;
+            }
+        };
+        $plugin::$root = $directory->path;
+
+        try {
+            self::assertSame($names, array_map(static fn (Route $route): ?string => $route->name, $plugin->routes()));
+        } finally {
+            DeclaredProvider::$declared = [];
+            $directory->remove();
+        }
     }
+}
 
-    private function plugin(): OperationsHttpPlugin
+/** @internal the operations a test puts in `config/operations.php` */
+final class DeclaredProvider implements CommandProvider
+{
+    /** @var list<Operation> */
+    public static array $declared = [];
+
+    /** @return list<Operation> */
+    public function operations(): array
     {
-        $reflected = new \ReflectionClass(OperationsHttpPlugin::class);
-
-        return $reflected->newInstanceWithoutConstructor();
+        return self::$declared;
     }
 }

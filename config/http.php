@@ -39,14 +39,19 @@ declare(strict_types=1);
  * en la ruta literal indicada (p. ej. `'/openapi.json'`) cuando `milpa/openapi` está habilitado.
  * Se gobierna por CLI/MCP mediante `http:openapi` (`php bin/coa http:openapi --sign`).
  *
- * `middleware` (opt-in, vacío por defecto → costo cero apagado) declara middlewares PSR-15 globales
- * que envuelven el enrutamiento y despacho en orden de declaración (p. ej. `RequestScopeMiddleware`,
- * `TelemetryMiddleware`, `CsrfMiddleware`, `SessionHardeningMiddleware`, `RateLimitMiddleware`).
+ * `middleware` lists the global PSR-15 middlewares, which wrap routing and dispatch in the order they are declared:
+ * the first one is the outermost (e.g. `RequestScopeMiddleware`, `TelemetryMiddleware`, `CsrfMiddleware`,
+ * `SessionHardeningMiddleware`, `RateLimitMiddleware`).
+ *
+ * `NotFoundMiddleware` is the only one a house is born with. It gives an empty 404 a body, `404 Not Found` or JSON as
+ * the reader asked, and touches nothing else. Delete its line to leave a 404 empty.
  *
  * @return array{expose: list<string>, openapi?: string|false, middleware?: list<\Psr\Http\Server\MiddlewareInterface|class-string<\Psr\Http\Server\MiddlewareInterface>>}
  */
 return [
     'expose' => [],
     'openapi' => false,
-    'middleware' => [],
+    'middleware' => [
+        App\Http\NotFoundMiddleware::class,
+    ],
 ];

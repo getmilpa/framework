@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace App\Tests\Http;
 
 use App\Http\HttpMiddlewareConfig;
+use App\Tests\Support\TemporaryDirectory;
 use Milpa\Runtime\Http\RequestHandler;
 use Milpa\Runtime\Kernel;
 use Nyholm\Psr7\Factory\Psr17Factory;
@@ -30,9 +31,20 @@ use Psr\Http\Server\RequestHandlerInterface;
  */
 final class WaveAHttpMiddlewareConfigTest extends TestCase
 {
-    public function testDefaultConfigReturnsEmptyMiddlewareListAndZeroOverhead(): void
+    /** Nothing declared is nothing in the way: the handler then runs without a pipeline. */
+    public function testAHouseThatDeclaresNoneHasNone(): void
     {
-        self::assertSame([], HttpMiddlewareConfig::fromRoot(\dirname(__DIR__, 2)));
+        $directory = new TemporaryDirectory();
+        try {
+            self::assertSame([], HttpMiddlewareConfig::fromRoot($directory->path), 'no file');
+            mkdir($directory->path . '/config', 0o700);
+            foreach (['no key' => [], 'an empty list' => ['middleware' => []]] as $case => $config) {
+                file_put_contents($directory->path . '/config/http.php', "<?php\n\nreturn " . var_export($config, true) . ";\n");
+                self::assertSame([], HttpMiddlewareConfig::fromRoot($directory->path), $case);
+            }
+        } finally {
+            $directory->remove();
+        }
     }
 
     public function testDeclaredMiddlewareClassStringsComposeIntoRequestHandler(): void
