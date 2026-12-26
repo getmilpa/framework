@@ -24,8 +24,10 @@ final class McpEntryPointTest extends TestCase
     #[TestWith(['$_SERVER["argv"] = [null, "--help"];'], 'missing script name')]
     public function testServerArgumentsReachTheConsoleWithoutTheArgvVariable(string $setup): void
     {
-        $output = $this->runEntryPoint($setup);
-        self::assertStringContainsString('plugins:list', $output);
+        [$exit, $output, $errors] = $this->runEntryPoint($setup);
+        self::assertSame(0, $exit, $errors);
+        // One runtime answers --help with the whole catalogue, a later one with the help of this command alone.
+        self::assertMatchesRegularExpression('~plugins:list|^Usage: php bin/coa mcp~', $output);
     }
 
     #[TestWith(['unset($_SERVER["argv"]);'], 'missing arguments')]
@@ -33,10 +35,14 @@ final class McpEntryPointTest extends TestCase
     #[TestWith(['$_SERVER["argv"] = [null, 7];'], 'non-string arguments')]
     public function testInvalidArgumentsLeaveProtocolOutputEmptyAtEndOfInput(string $setup): void
     {
-        self::assertSame('', $this->runEntryPoint($setup));
+        [$exit, $output, $errors] = $this->runEntryPoint($setup);
+        self::assertSame('', $output);
+        // A house without milpa/mcp-server serves nothing. A runtime up to 0.251.2 says so and exits 0; a later one exits 1.
+        self::assertContains($exit, str_contains($errors, 'MCP surface not enabled') ? [0, 1] : [0], $errors);
     }
 
-    private function runEntryPoint(string $setup): string
+    /** @return array{int, string, string} the exit code, what it printed and what it said on the error channel */
+    private function runEntryPoint(string $setup): array
     {
         $process = \proc_open(
             [\PHP_BINARY, '-r', 'unset($argv); ' . $setup . ' require "bin/mcp-server.php";'],
@@ -51,10 +57,10 @@ final class McpEntryPointTest extends TestCase
         \fclose($pipes[1]);
         \fclose($pipes[2]);
 
-        self::assertSame(0, \proc_close($process), $errors);
+        $exit = \proc_close($process);
         self::assertStringNotContainsString('Warning', $errors);
         self::assertStringNotContainsString('Deprecated', $errors);
 
-        return $output;
+        return [$exit, $output, $errors];
     }
 }
