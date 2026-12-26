@@ -16,132 +16,15 @@ namespace App\Tests\Operations;
 
 use App\Tests\Support\OptIn;
 use Milpa\AppRuntime\Operations\AgentOperations;
-use Milpa\AiGateway\LlmService;
-use Milpa\Container\DIContainer;
-use Milpa\Runtime\Config;
 use PHPUnit\Framework\TestCase;
 
 /**
- * El clasificador de la petición: cada desenlace con su nombre, no un booleano.
+ * What this app hands its agent, once its catalogue is filtered.
  *
- * Estas pruebas existen por un hallazgo de revisión, no por completitud: la primera forma colapsaba
- * CUATRO situaciones distintas —CHANGES real, excepción de red, respuesta sin veredicto, respuesta
- * con las dos palabras— en el mismo `false`, sin dejar huella de cuál fue. En una medición donde la
- * divergencia de lecturas es el mensurando, un hipo del endpoint fabricaba un dato. Aquí se fija que
- * cada camino devuelve SU nombre y que ninguno se confunde con otro.
+ * How the runtime reads a petition is measured in `milpa/app-runtime`, which owns it.
  */
-final class RequestClassifierTest extends TestCase
+final class WhatTheAgentFindsOnItsTableTest extends TestCase
 {
-    /** @param array{content?: string}|\Throwable $respuesta */
-    private function agente(array|\Throwable $respuesta, bool $catalogoCondicionado = true): AgentOperations
-    {
-        $contenedor = new DIContainer();
-        $contenedor->registerService(Config::class, new Config([
-            'agent' => ['conditionalCatalog' => $catalogoCondicionado],
-        ]));
-
-        self::assertTrue(class_exists(LlmService::class));
-        $modelo = $this->createMock(LlmService::class);
-        if (!$catalogoCondicionado) {
-            $modelo->expects($this->never())->method('generateResponse');
-        } elseif ($respuesta instanceof \Throwable) {
-            $modelo->method('generateResponse')->willThrowException($respuesta);
-        } else {
-            $modelo->method('generateResponse')->willReturn($respuesta);
-        }
-
-        $agent = $this->getMockBuilder(AgentOperations::class)
-            ->setConstructorArgs([$contenedor])
-            ->onlyMethods(['llm'])
-            ->getMock();
-        $agent->method('llm')->willReturn($modelo);
-
-        return $agent;
-    }
-
-    private function clasificar(AgentOperations $agente, string $prompt = '¿qué hay?'): string
-    {
-        $m = new \ReflectionMethod($agente, 'clasificarPeticion');
-
-        $r = $m->invoke($agente, $prompt);
-        \assert(\is_string($r));
-
-        return $r;
-    }
-
-    public function testAClearReadsVerdictIsCalledReads(): void
-    {
-        if (!OptIn::available(OptIn::MODEL)) {
-            return;
-        }
-
-        self::assertSame('reads', $this->clasificar($this->agente(['content' => 'READS'])));
-    }
-
-    public function testAClearChangesVerdictIsCalledChanges(): void
-    {
-        if (!OptIn::available(OptIn::MODEL)) {
-            return;
-        }
-
-        self::assertSame('changes', $this->clasificar($this->agente(['content' => 'CHANGES'])));
-    }
-
-    /**
-     * Una excepción NO es un veredicto — es la confusión que fabricaba datos.
-     *
-     * Antes esto devolvía el mismo valor que CHANGES, y una tanda cuyo mensurando era la divergencia
-     * de lecturas habría contado un timeout como una lectura. Cada uno lleva su nombre.
-     */
-    public function testAnUnreachableJudgeIsNotAChangesVerdict(): void
-    {
-        if (!OptIn::available(OptIn::MODEL)) {
-            return;
-        }
-
-        self::assertSame('unreachable', $this->clasificar($this->agente(new \RuntimeException('sin red'))));
-    }
-
-    /** Un párrafo sin la palabra no emitió juicio. */
-    public function testAnAnswerWithoutTheWordIsNoVerdict(): void
-    {
-        if (!OptIn::available(OptIn::MODEL)) {
-            return;
-        }
-
-        self::assertSame('no-verdict', $this->clasificar($this->agente(['content' => 'pues depende…'])));
-    }
-
-    /** Y una respuesta con LAS DOS palabras tampoco: es el modelo dudando en voz alta. */
-    public function testAnAnswerWithBothWordsIsNoVerdictNotChanges(): void
-    {
-        if (!OptIn::available(OptIn::MODEL)) {
-            return;
-        }
-
-        self::assertSame('no-verdict', $this->clasificar($this->agente(['content' => 'READS or CHANGES, hard to say'])));
-    }
-
-    /** Sin la perilla, el clasificador ni corre — y lo dice con su propio nombre. */
-    public function testWithTheKnobOffItSaysOffAndAsksNobody(): void
-    {
-        if (!OptIn::available(OptIn::MODEL)) {
-            return;
-        }
-
-        self::assertSame('off', $this->clasificar($this->agente([], false)));
-    }
-
-    /** Sólo `reads` recorta: los desenlaces sin veredicto dejan el catálogo completo, como siempre. */
-    public function testOnlyAReadsVerdictConditionsTheCatalogue(): void
-    {
-        foreach (['changes', 'no-verdict', 'unreachable', 'off', 'no-judge'] as $veredicto) {
-            self::assertNotSame('reads', $veredicto);
-        }
-        // La conexión veredicto→filtro vive en run(): `$veredictoCatalogo === 'reads'`. Esta prueba
-        // documenta la tabla; la de abajo fija que el filtro en sí ya no toca la contabilidad.
-    }
-
     /**
      * EL FILTRO DE LECTURA NO SE LLEVA EL CUADERNO.
      *

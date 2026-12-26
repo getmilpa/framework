@@ -16,6 +16,7 @@ namespace App\Tests\Http;
 
 use App\Http\IncomingRequestFactory;
 use Nyholm\Psr7\Factory\Psr17Factory;
+use Nyholm\Psr7Server\ServerRequestCreator;
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
@@ -38,5 +39,18 @@ final class IncomingRequestFactoryTest extends TestCase
         self::assertSame('localhost', $request->getUri()->getHost());
         self::assertSame(8000, $request->getUri()->getPort());
         self::assertSame('text/html', $request->getHeaderLine('Accept'));
+    }
+
+    /** There is one rule about Host, and it is the one of `milpa/http`: this name stays for the entry points of an app. */
+    public function testTheRuleIsTheOneOfTheHttpPackage(): void
+    {
+        $psr17 = new Psr17Factory();
+        $factory = (new \ReflectionProperty(ServerRequestCreator::class, 'serverRequestFactory'))->getValue(IncomingRequestFactory::creator($psr17));
+        self::assertInstanceOf(\Milpa\Http\Server\IncomingRequestFactory::class, $factory);
+
+        $request = (new IncomingRequestFactory($psr17))->createServerRequest('GET', 'http://localhost:8000/', ['REQUEST_TIME' => 1]);
+        self::assertFalse($request->hasHeader('Host'));
+        self::assertSame(['REQUEST_TIME' => 1], $request->getServerParams());
+        self::assertSame('http://localhost:8000/', (string) $request->getUri());
     }
 }

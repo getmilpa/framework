@@ -252,7 +252,7 @@ class OperationsHttpPlugin implements PluginInterface, RouteProviderInterface
         $declarados = require $root . '/config/plugins.php';
 
         $porNombre = [];
-        foreach (Operations::declared($this->container, $declarados, $root) as $operacion) {
+        foreach ($this->offered(Operations::class, $declarados, $root, $nombres) as $operacion) {
             $porNombre[$operacion->name] = $operacion;
         }
 
@@ -280,6 +280,26 @@ class OperationsHttpPlugin implements PluginInterface, RouteProviderInterface
         }
 
         return $expuestas;
+    }
+
+    /**
+     * The operations to look the exposed names up in: what the app wrote when that answers every name, else all.
+     *
+     * Every request reads this, and building the providers of the whole house to serve one verb of the app is most
+     * of what it cost. The runtime decides when the app's own are enough. One that cannot narrow, before
+     * `Operations::declaredForNames()`, reads the whole house as it always did; so does `*`, which asks for all.
+     *
+     * @param class-string       $runtime    who reads the declarations, passed so that both kinds are looked at
+     * @param list<class-string> $declarados
+     * @param list<string>       $nombres
+     *
+     * @return iterable<Operation>
+     */
+    private function offered(string $runtime, array $declarados, string $root, array $nombres): iterable
+    {
+        return !in_array('*', $nombres, true) && method_exists($runtime, 'declaredForNames')
+            ? $runtime::declaredForNames($this->container, $declarados, $root, $nombres)
+            : Operations::declared($this->container, $declarados, $root);
     }
 
     /**

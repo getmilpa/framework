@@ -66,6 +66,38 @@ final class TheReadmeDescribesTheHouseItShipsWithTest extends TestCase
         }
     }
 
+    public function testTheTwoFilesOfTheSmallestAppAnswerARequest(): void
+    {
+        if (preg_match('/^## Smaller than this: HTTP alone$(.*?)^## /ms', $this->readme(), $section) !== 1) {
+            self::markTestSkipped('this README does not show the smallest app');
+        }
+        preg_match_all('/^```php\n(<\?php.*?)^```/ms', $section[1], $files);
+        self::assertCount(2, $files[1], 'app.php and public/index.php');
+        $dir = sys_get_temp_dir() . '/milpa-smallest-' . bin2hex(random_bytes(6));
+        mkdir($dir . '/public', 0o755, true);
+        mkdir($dir . '/vendor');
+        $autoload = var_export((string) realpath(self::ROOT . '/vendor/autoload.php'), true);
+        file_put_contents($dir . '/vendor/autoload.php', "<?php return require {$autoload};");
+        file_put_contents($dir . '/app.php', $files[1][0]);
+        file_put_contents($dir . '/public/index.php', $files[1][1]);
+
+        try {
+            self::assertSame('200 {"sku":"A"}', $this->answers($dir, '/stock/A'));
+            self::assertSame('404', trim($this->answers($dir, '/nowhere')));
+        } finally {
+            exec('rm -rf ' . escapeshellarg($dir));
+        }
+    }
+
+    private function answers(string $dir, string $path): string
+    {
+        $request = var_export(['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => $path, 'HTTP_HOST' => 'shop.example'], true);
+        $ask = "\$_SERVER = {$request} + \$_SERVER; ob_start(); require 'public/index.php'; \$body = ob_get_clean(); echo http_response_code(), ' ', \$body;";
+        exec('cd ' . escapeshellarg($dir) . ' && ' . escapeshellarg(\PHP_BINARY) . ' -r ' . escapeshellarg($ask) . ' 2>&1', $lines);
+
+        return implode("\n", $lines);
+    }
+
     private function readme(): string
     {
         $readme = @file_get_contents(self::ROOT . '/README.md');

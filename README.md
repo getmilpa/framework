@@ -594,6 +594,87 @@ tell you what it cannot reach instead of answering plausibly without having call
 costs a first impression on purpose. An answer nobody produced teaches you to trust answers nobody
 produced.
 
+## Smaller than this: HTTP alone
+
+If all you need is a few routes, you do not need this house. `milpa/http` answers requests by itself: eleven packages
+and under 1 MB of files in `vendor/`. It has no kernel, no operations and nobody asking for consent.
+
+```bash
+composer require milpa/http nyholm/psr7 nyholm/psr7-server
+```
+
+`app.php` builds the application once and hands it over:
+
+```php
+<?php
+
+declare(strict_types=1);
+
+use Milpa\Http\JsonResponse;
+use Milpa\Http\MicroApp;
+use Milpa\Http\Routing\RouteResult;
+use Nyholm\Psr7\Factory\Psr17Factory;
+use Psr\Http\Message\ServerRequestInterface;
+
+require_once __DIR__ . '/vendor/autoload.php';
+
+$factory = new Psr17Factory();
+$app = new MicroApp($factory);
+$app->get('/stock/{sku}', static fn (ServerRequestInterface $request, RouteResult $match) =>
+    JsonResponse::of($factory, ['sku' => $match->parameter('sku')]));
+
+return $app;
+```
+
+`public/index.php` reads one request and sends one answer:
+
+```php
+<?php
+
+declare(strict_types=1);
+
+use Milpa\Http\Server\IncomingRequestFactory;
+use Nyholm\Psr7\Factory\Psr17Factory;
+
+$app = require __DIR__ . '/../app.php';
+$response = $app->handle(IncomingRequestFactory::creator(new Psr17Factory())->fromGlobals());
+
+http_response_code($response->getStatusCode());
+foreach ($response->getHeaders() as $name => $values) {
+    foreach ($values as $value) {
+        header("{$name}: {$value}", false);
+    }
+}
+echo $response->getBody();
+```
+
+```bash
+php -S 127.0.0.1:8080 -t public public/index.php
+```
+
+Any PSR-15 middleware is one line in `app.php`: with `middlewares/response-time` installed,
+`$app->use(new Middlewares\ResponseTime());` puts `X-Response-Time` on every answer.
+
+### Adding a capability, and taking it back
+
+Each of these is a package you require and a file or two you write. `public/index.php` stays as it is, and what a
+package stores is in a file of yours, outside `vendor/`.
+
+| Require | Write | What it stores |
+|---|---|---|
+| `milpa/sql` | `PdoConnection::fromConfig(SqlConfig::sqliteFile(__DIR__ . '/var/app.sqlite'))` where you need the database | the SQLite file |
+| `milpa/jobs` | `new FileJobStore(__DIR__ . '/var/queue.json')`, and a script with a `JobWorker` that your supervisor runs | the queue: pending jobs and dead letters |
+| `milpa/mcp-server` | a script that hands each line of stdin to `new JsonRpcService($registry)`, over the tools you register | nothing |
+| `milpa/roadrunner` and `spiral/roadrunner-http` | `bin/rr-worker.php`, which gives the same `app.php` to `RoadRunnerWorker::serve($worker, $app, $factory)`; it needs `ext-sockets` and the `rr` binary | nothing |
+
+To take one back, delete the code that calls it and then `composer remove` it. Composer deletes nothing outside
+`vendor/`, so the database and the queue stay where they are, and the package reads them again if you require it again.
+Nobody runs the pending jobs meanwhile: if they cannot wait, let the worker empty the queue first.
+
+In a house made with this package the same four are capabilities: `php bin/coa capabilities:enable milpa/sql --sign`
+installs one and declares it. No command undoes that. Delete the line it added to `config/operations.php` (`milpa/sql`
+and `milpa/jobs` add one, the other two do not) and `composer remove` the package.
+
 ## The box is small; the runtime is federated
 
 This package is deliberately small, and that is only half the sentence. What you end up **running**
