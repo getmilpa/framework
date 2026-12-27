@@ -1,5 +1,5 @@
 {
-    "$comment": "Governed Starter Recipe: Server-driven Dynamic UI v2 screens paired with CSRF-protected accessible HTML5 web forms (milpa/forms + milpa/web-security). Inspect free with `php bin/coa recipe:plan --recipe=web-forms-live` or apply with `php bin/coa recipe:apply --recipe=web-forms-live --sign`.",
+    "$comment": "Governed Starter Recipe: Server-driven Dynamic UI v2 screens paired with CSRF-protected accessible HTML5 web forms (milpa/forms + milpa/web-security). `php bin/coa recipe:plan --recipe=web-forms-live` says what it needs, free, and prints the signed command that applies it.",
     "foundation": {
         "domain": "Server-driven web app with CSRF forms and Dynamic UI v2",
         "objective": "Collect validated web submissions through CSRF-protected HTML5 forms and project live state onto accessible @milpa/design screens",

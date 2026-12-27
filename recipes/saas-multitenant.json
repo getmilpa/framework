@@ -1,5 +1,5 @@
 {
-    "$comment": "Governed Starter Recipe: Multi-tenant SaaS with per-request isolation (milpa/request-scope), scope auth, transactional SQL, explicit state machines, and filtered queries. Inspect free with `php bin/coa recipe:plan --recipe=saas-multitenant` or apply with `php bin/coa recipe:apply --recipe=saas-multitenant --sign`.",
+    "$comment": "Governed Starter Recipe: Multi-tenant SaaS with per-request isolation (milpa/request-scope), scope auth, transactional SQL, explicit state machines, and filtered queries. `php bin/coa recipe:plan --recipe=saas-multitenant` says what it needs, free, and prints the signed command that applies it.",
     "foundation": {
         "domain": "Multi-tenant SaaS platform",
         "objective": "Serve isolated tenant workspaces with explicit state transitions, filtered queries, and zero cross-tenant leakage under concurrent workers",
