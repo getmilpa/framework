@@ -42,7 +42,7 @@ abstract class IsolatedHttpTestCase extends TestCase
         }
         $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($source . '/src', \FilesystemIterator::SKIP_DOTS));
         foreach ($files as $file) {
-            if (!$file->isLink() && $file->isFile() && $file->getExtension() === 'php') {
+            if (!$file->isLink() && $file->isFile() && \in_array($file->getExtension(), ['php', 'css'], true)) {
                 $target = $this->root . substr($file->getPathname(), \strlen($source));
                 if (!is_dir(\dirname($target))) {
                     mkdir(\dirname($target), 0o700, true);

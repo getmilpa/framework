@@ -29,10 +29,10 @@ final class WelcomePageThemeTest extends IsolatedHttpTestCase
         $controller = $kernel->container()->get(HomeController::class);
         $factory = new Psr17Factory();
         $handler = AppKernel::httpHandler($kernel, $factory);
-        $get = static function () use ($handler, $factory): string {
-            $response = $handler->handle($factory->createServerRequest('GET', 'http://localhost/'));
+        $get = static function (string $path = '/', string $type = 'text/html; charset=utf-8') use ($handler, $factory): string {
+            $response = $handler->handle($factory->createServerRequest('GET', 'http://localhost' . $path));
             self::assertSame(200, $response->getStatusCode());
-            self::assertSame('text/html; charset=utf-8', $response->getHeaderLine('Content-Type'));
+            self::assertSame($type, $response->getHeaderLine('Content-Type'));
 
             return (string) $response->getBody();
         };
@@ -40,14 +40,15 @@ final class WelcomePageThemeTest extends IsolatedHttpTestCase
         $store = ThemeStore::forRoot($this->root);
         $plain = $get();
         self::assertStringContainsString('<html lang="en">', $plain);
-        self::assertStringNotContainsString('milpa-theme-morph', $plain);
+        self::assertStringNotContainsString('theme.css', $plain);
         self::assertFalse($store->isCustomized());
 
         $light = new SafeThemeMorph(mode: 'light', contrast: 'high');
         $store->save($light);
         $page = $get();
         self::assertMatchesRegularExpression('/<html [^>]*data-theme="light"[^>]*>/', $page);
-        self::assertStringContainsString('<style id="milpa-theme-morph">' . $light->toCss() . '</style>', $page);
+        self::assertSame(1, preg_match('~href="(/welcome/theme\.css\?v=\w+)"~', $page, $theme));
+        self::assertSame($light->toCss(), $get($theme[1], 'text/css; charset=utf-8'));
 
         self::assertTrue($store->reset());
         self::assertSame($plain, $get());
