@@ -77,6 +77,16 @@ the package brings in `config/operations.php` and `config/plugins.php`. A bare `
 does the first, so the house holds the code and does not offer it. Read those two files in a diff:
 they are the record of what this house runs.
 
+`milpa/devtools`, the one you just enabled, is optional, and `doctor` lives in it. Ask it whether the house holds:
+
+```bash
+php bin/coa doctor --ci
+```
+
+It exits `0` when the house boots, every plugin finds what it needs and its HTTP entry can answer, and `1` when
+not, so a pipeline can run it. With `--json` the same answer is data, and a pass says `"ci_ok":true`. A `✗` under
+the promises of reversal is something for you to read: it does not fail the check.
+
 ### bwrap: a package is tried before it is installed
 
 Before it installs anything, `capabilities:enable` boots the house with the new package inside

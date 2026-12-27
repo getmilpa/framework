@@ -16,7 +16,7 @@ No database. No web framework. No command framework. What you get is a substrate
 operate, and a plugin system to grow it.
 
 ```bash
-php -r 'exit(extension_loaded("sodium") ? 0 : 1);' || echo "Install ext-sodium first"
+php -r 'if (!extension_loaded("sodium")) { fwrite(STDERR, "Install ext-sodium first\n"); exit(1); }' &&
 composer create-project "milpa/framework:>=0.65.2" my-app
 cd my-app
 php bin/coa
@@ -53,8 +53,8 @@ operations, signing, the constitution, capabilities, trials, seats and grants in
 | `gpg` with a key that can sign | every command with `--sign` ([Your key](#your-key)) | you can read and preview, and change nothing |
 | `bwrap`, on Linux | trying a change confined before it lands ([bubblewrap](#bubblewrap-what-confines-a-change)) | no capability is enabled, and no recipe finishes |
 
-The first line at the top of this page asks for `sodium` before anything is written. Without the extension, the second one names
-`ext-sodium` and stops with no folder made. Keep its version range: a bare `milpa/framework` lets Composer fall back to an
+The first line at the top of this page asks for `sodium` before anything is written. Without the extension it says so, fails, and
+its `&&` keeps Composer from running. Keep the version range of the second one: a bare `milpa/framework` lets Composer fall back to an
 older release and stop halfway, which leaves a folder with no `vendor/`. If that happened, enable the extension, delete
 that folder and create the house again.
 
