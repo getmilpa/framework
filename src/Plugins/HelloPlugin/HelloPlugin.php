@@ -48,6 +48,16 @@ use Milpa\Runtime\Http\RouteProviderInterface;
 )]
 final class HelloPlugin implements PluginInterface, RouteProviderInterface
 {
+    /**
+     * What the page says when nothing told it: deliberately DISTINCT from config/app.php's value. If you ever see it on
+     * the page, the config bag was empty (e.g. config/app.php missing), which is a useful tell.
+     */
+    public const string DEFAULT_GREETING = 'Milpa is running (default greeting).';
+
+    private string $greeting = self::DEFAULT_GREETING;
+
+    private string $root = '';
+
     public function __construct(private readonly DIContainerInterface $container)
     {
         // The container is kept as a promoted readonly property because this plugin reads the
@@ -61,49 +71,59 @@ final class HelloPlugin implements PluginInterface, RouteProviderInterface
         // The Config idiom: read app configuration here in boot() via the container, NOT through
         // a constructor argument or an env var. `config/app.php` is registered by Kernel::boot()
         // as Milpa\Runtime\Config; dot-notation walks the nested array.
-        // The default is deliberately DISTINCT from config/app.php's value: if you ever see it on
-        // the page, the config bag was empty (e.g. config/app.php missing), which is a useful tell.
-        $greeting = $this->container->get(Config::class)->get('app.greeting', 'Milpa is running (default greeting).');
+        $greeting = $this->container->get(Config::class)->get('app.greeting', self::DEFAULT_GREETING);
         \assert(\is_string($greeting));
+        $this->greeting = $greeting;
+        $this->root = AppRoot::of($this->container, 'HelloPlugin');
 
-        // WHICH FRAMEWORK THIS HOUSE RUNS, read the same way: here, and handed over.
-        //
-        // `.milpa/framework.json` is the birth record — bumped by release-please on every release and
-        // extended by `tools/stamp-framework.php` on `create-project`. It is the only thing that can
-        // answer this: `milpa/framework` is the ROOT package of a created app, so it is not in
-        // `composer.lock`'s package list at all, and a version typed into the page would be a second
-        // answer to a question one file already answers (greenhouse decisions/0303).
-        //
-        // Null when the record is absent — a tree that was copied rather than created. The page says
-        // nothing rather than guessing, the way `house:start` says what it could not do.
-        $root = AppRoot::of($this->container, 'HelloPlugin');
-        $version = FrameworkStamp::version($root);
+        // A PLUGIN BOOTS ON EVERY REQUEST, WHOEVER ANSWERS IT, so boot() builds nothing that only one page
+        // uses. It registers itself, and the container builds the page's controllers when a request reaches
+        // them: they ask this plugin for the values below, which stay its to decide.
+        $this->container->registerService(self::class, $this);
+    }
 
-        // Wire the values into the collaborator that renders them. The controller is resolved from
-        // the container at request time, so registering the built instance here is what makes the
-        // config value reach the page — the plugin owns that wiring, the controller stays dumb.
-        // HOW THE PAGE ASKS WHERE THE HOUSE STANDS: the SAME handler `house:start` runs, called at
-        // request time from inside the app. Not over http — that operation declares
-        // `surfaces: ['cli','tui','mcp']` precisely because its answer carries the app's filesystem
-        // root, and an ops route under `expose: ['*']` would hand that to whoever asked. This page is
-        // not a client of the operation; it is a controller in the same process calling the same
-        // handler, and {@see HouseState} is what holds the boundary instead of the surface list.
-        //
-        // A closure because the Kernel enters the container AFTER this boot (greenhouse evidence/0294):
-        // asked now there is no house yet, asked at request time there is.
-        $container = $this->container;
-        $state = static fn (): HouseState => HouseState::fromAnswer(
-            (new AgentOperations($container))->houseStart(),
-        );
+    /** What `config/app.php` greets with. */
+    public function greeting(): string
+    {
+        return $this->greeting;
+    }
 
-        $assets = new HomeAssetsController(ThemeStore::forRoot($root));
-        $this->container->registerService(HomeAssetsController::class, $assets);
-        $this->container->registerService(HomeController::class, new HomeController(
-            $greeting,
-            $version,
-            $state,
-            $assets,
-        ));
+    /**
+     * WHICH FRAMEWORK THIS HOUSE RUNS.
+     *
+     * `.milpa/framework.json` is the birth record — bumped by release-please on every release and
+     * extended by `tools/stamp-framework.php` on `create-project`. It is the only thing that can
+     * answer this: `milpa/framework` is the ROOT package of a created app, so it is not in
+     * `composer.lock`'s package list at all, and a version typed into the page would be a second
+     * answer to a question one file already answers (greenhouse decisions/0303).
+     *
+     * Null when the record is absent — a tree that was copied rather than created. The page says
+     * nothing rather than guessing, the way `house:start` says what it could not do.
+     */
+    public function version(): ?string
+    {
+        return FrameworkStamp::version($this->root);
+    }
+
+    /**
+     * HOW THE PAGE ASKS WHERE THE HOUSE STANDS: the SAME handler `house:start` runs, called at
+     * request time from inside the app. Not over http — that operation declares
+     * `surfaces: ['cli','tui','mcp']` precisely because its answer carries the app's filesystem
+     * root, and an ops route under `expose: ['*']` would hand that to whoever asked. This page is
+     * not a client of the operation; it is a controller in the same process calling the same
+     * handler, and {@see HouseState} is what holds the boundary instead of the surface list.
+     *
+     * Only at request time: the Kernel enters the container AFTER the boot (greenhouse evidence/0294).
+     */
+    public function state(): HouseState
+    {
+        return HouseState::fromAnswer((new AgentOperations($this->container))->houseStart());
+    }
+
+    /** Where this house keeps the theme somebody saved. */
+    public function themeStore(): ThemeStore
+    {
+        return ThemeStore::forRoot($this->root);
     }
 
     public function install(): void
@@ -116,6 +136,9 @@ final class HelloPlugin implements PluginInterface, RouteProviderInterface
 
     /** This house's design-system mount point — see {@see designPrefix()}. */
     private const string DESIGN_PREFIX = '/design';
+
+    /** Where the welcome page's files are — typed here, because the routes below are read on every request. */
+    public const string WELCOME_PREFIX = '/welcome';
 
     public function enable(): void
     {
@@ -151,7 +174,7 @@ final class HelloPlugin implements PluginInterface, RouteProviderInterface
             // What the page looks like and what its copy buttons run, as files: a page that carries no
             // code of its own is what a strict Content-Security-Policy asks for (greenhouse decisions/0675).
             new Route(
-                path: HomeAssetsController::PREFIX . '/{file}',
+                path: self::WELCOME_PREFIX . '/{file}',
                 methods: HttpMethod::GET,
                 name: 'home.asset',
                 handler: new HandlerReference(HomeAssetsController::class, 'file'),

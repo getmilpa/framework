@@ -53,7 +53,7 @@ use Psr\Http\Message\ServerRequestInterface;
  * Content-Security-Policy lets the whole page through (greenhouse decisions/0675).
  *
  * The `$greeting` is NOT read here — {@see \App\Plugins\HelloPlugin\HelloPlugin::boot()} pulls it
- * out of `config/app.php` via `Milpa\Runtime\Config` and constructs this controller with it.
+ * out of `config/app.php` via `Milpa\Runtime\Config`, and this controller asks the plugin for it.
  */
 final class HomeController
 {
@@ -124,23 +124,32 @@ final class HomeController
         'milpa.lat' => 'https://milpa.lat',
     ];
 
+    private readonly string $greeting;
+
+    private readonly ?string $version;
+
     /** @var \Closure(): HouseState how this page asks the house where it stands, at request time */
     private readonly \Closure $state;
 
     /**
+     * The container builds it on the first request for the page and hands it only the last two: what is not given is
+     * asked of the plugin. Built by hand it needs no plugin, and says what it is given.
+     *
      * @param string|null $version which `milpa/framework` this house runs, or null when nothing can say
      */
     public function __construct(
-        private readonly string $greeting,
-        private readonly ?string $version = null,
-        // WHY A CLOSURE AND NOT THE STATE ITSELF: the Kernel enters the container AFTER the boot
-        // (greenhouse evidence/0294), and this controller is built during it. Resolved at request
-        // time, the answer is the running house's; resolved at boot, there is no house to ask yet.
+        ?string $greeting = null,
+        ?string $version = null,
+        // WHY A CLOSURE AND NOT THE STATE ITSELF: a worker keeps this controller from one request to the
+        // next, and the state changes between them. Asked on each one, the answer is the house's of now.
         // Absent → the page renders no strip, which is what a surface with no authority should do.
         ?\Closure $state = null,
         private readonly HomeAssetsController $assets = new HomeAssetsController(),
+        ?HelloPlugin $plugin = null,
     ) {
-        $this->state = $state ?? static fn (): HouseState => HouseState::unasked();
+        $this->greeting = $greeting ?? $plugin?->greeting() ?? HelloPlugin::DEFAULT_GREETING;
+        $this->version = $version ?? $plugin?->version();
+        $this->state = $state ?? static fn (): HouseState => $plugin?->state() ?? HouseState::unasked();
     }
 
     /**
