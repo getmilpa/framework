@@ -376,6 +376,20 @@ API nobody decided on. Same doctrine as `config/plugins.php`: what runs is a ver
 A [public form](GUIDE.md#a-public-form-for-an-operation) can use the same operation's input schema
 while you keep the API closed.
 
+### The browser runs only what this house serves
+
+Every answer carries a strict `Content-Security-Policy`, from the first entry of `middleware` in `config/http.php`:
+
+```
+default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'self'; …
+```
+
+No inline script, no inline style, no `eval`, no nonce. **A page of yours with a `<script>` or a `style=""` in its markup
+answers 200 and does nothing**: the browser drops them and says so only in its console. Serve them as files, the way
+`src/Plugins/HelloPlugin/Controllers/HomeAssetsController.php` does for the welcome page, and check a page you render
+with `Milpa\Live\Support\StrictCspMarkup::violations($html)`. To load from somewhere else, such as a CDN, an image host
+or a Mercure hub on another origin, name it there with `withAddedSources()`. The comment in `config/http.php` has an example.
+
 ### Identity, so the protected ones can be served too
 
 Most operations worth exposing declare `scopes` — all twelve `plugins.*` do. This app wires the three
