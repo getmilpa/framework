@@ -42,7 +42,8 @@
         "milpa/agent-workspace": "<0.98",
         "milpa/ai-gateway": "<0.8",
         "milpa/container": "<0.2.2",
-        "milpa/devtools": "<0.59.0",
+        "milpa/devtools": "<0.59.1",
+        "milpa/forms": "<0.5.0",
         "milpa/live-tui": "<0.4"
     },
     "require-dev": {

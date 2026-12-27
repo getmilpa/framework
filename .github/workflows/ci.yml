@@ -236,3 +236,37 @@ jobs:
       - name: Suite after capabilities:enable, in a create-project house
         if: ${{ !cancelled() && steps.enabled.outcome == 'success' }}
         run: scripts/ci/enabled-house.sh finish
+
+  recipes:
+    name: Recipe outcomes (PHP 8.4)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 2
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_sqlite, sodium
+
+      - name: CI fast path
+        id: path
+        uses: getmilpa/devtools/.github/actions/ci-fast-path@763c9f248b2a8b83a28168f2acaed3b3ede3a3bb # main
+        with:
+          version-files: .milpa/framework.json
+          proof-steps: |
+            Verify all five shipped recipes end to end
+
+      - name: Ensure bubblewrap is available for staged installs
+        if: steps.path.outputs.full != 'false'
+        run: |
+          if ! command -v bwrap >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq bubblewrap
+          fi
+
+      - name: Verify all five shipped recipes end to end
+        if: steps.path.outputs.full != 'false'
+        run: bash scripts/ci/recipe-outcomes.sh
