@@ -278,6 +278,8 @@ Composer. It also needs a house that is not founded yet, or founded on that same
 answers `foundation_incompatible`. Without `--plan` the recipe runs step by step and pauses for your consent, and those
 pauses are kept by `milpa/agent`, which a new house does not have.
 
+`notes` also registers the plugin it makes: when it ends, `php bin/coa serve` answers `GET /notes` with JSON.
+
 ## Two screens
 
 ```bash

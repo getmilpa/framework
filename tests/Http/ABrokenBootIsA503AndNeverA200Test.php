@@ -170,13 +170,22 @@ final class ABrokenBootIsA503AndNeverA200Test extends IsolatedHttpTestCase
     private function serve(string $display = '1'): array
     {
         for ($try = 0; $try < 5; ++$try) {
-            $port = random_int(20000, 45000);
+            // The system names a port nobody holds. A number of our own can be somebody else's server, which would answer for this one.
+            $free = stream_socket_server('tcp://127.0.0.1:0');
+            if ($free === false) {
+                self::fail('no port is free here');
+            }
+            $port = (int) substr((string) strrchr((string) stream_socket_get_name($free, false), ':'), 1);
+            fclose($free);
             $server = proc_open(
                 [\PHP_BINARY, '-d', 'display_errors=' . $display, '-d', 'opcache.enable_cli=0', '-S', '127.0.0.1:' . $port, '-t', $this->root . '/public', $this->root . '/public/router.php'],
                 [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']],
                 $pipes,
             );
-            self::assertIsResource($server);
+            // Not an assertion: a server that is slow to answer is started again, and the suite would count one more each time.
+            if (!\is_resource($server)) {
+                self::fail('php -S could not be started');
+            }
             for ($wait = 0; $wait < 50; ++$wait) {
                 usleep(40_000);
                 $socket = @fsockopen('127.0.0.1', $port, $errno, $errstr, 0.2);
