@@ -106,7 +106,7 @@ return [
     Milpa\AppRuntime\Operations\TrialOperations::class,
     // A recipe ORIGINATES governed work (greenhouse decisions/0180, 0216): `recipe:apply` reads
     // recipes/<name>.json and drives its foundation, its capabilities and its scaffolds through the
-    // same gate every operation passes. The skeleton ships one recipe (recipes/notes.json).
+    // same gate every operation passes. `recipe:list` names the ones this house ships and how to apply each.
     Milpa\AppRuntime\Operations\RecipeOperations::class,
 
     // WHAT BACKING SERVICES THE PLUGINS DECLARED, AND WHETHER THEY ANSWER (greenhouse decisions/0282).

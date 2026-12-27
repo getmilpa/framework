@@ -14,13 +14,15 @@ declare(strict_types=1);
 
 namespace App\Tests\Framework;
 
+use App\Plugins\HelloPlugin\Controllers\HomeController;
 use App\Tests\Support\TemporaryDirectory;
+use Nyholm\Psr7\ServerRequest;
 use PHPUnit\Framework\TestCase;
 
 /**
- * What a person meets first: `create-project` and `bin/coa`.
+ * What a person meets first: `create-project`, `bin/coa`, and the commands `GET /` shows.
  *
- * `bin/coa` is RUN, in a process of its own, as a newcomer runs it: no key, no terminal, nothing signed.
+ * Each one is RUN, in a process of its own, as a newcomer runs it: no key, no terminal, nothing signed.
  */
 final class TheFirstContactWorksTest extends TestCase
 {
@@ -47,6 +49,30 @@ final class TheFirstContactWorksTest extends TestCase
         self::assertIsArray($composer);
         self::assertIsArray($composer['require'] ?? null);
         self::assertSame('*', $composer['require']['ext-sodium'] ?? null);
+    }
+
+    public function testEveryCommandOnTheWelcomePageRunsWithoutAKey(): void
+    {
+        $page = (string) (new HomeController('Milpa is running'))->index(new ServerRequest('GET', '/'))->getBody();
+        preg_match_all('/data-milpa-copy="([^"]+)"/', $page, $found);
+        $commands = array_map(static fn (string $copied): string => html_entity_decode($copied, \ENT_QUOTES), $found[1]);
+        self::assertNotEmpty($commands, 'the page shows no command');
+
+        foreach ($commands as $command) {
+            self::assertStringStartsWith('php bin/coa ', $command);
+            [$exit, $said] = $this->runs((string) realpath(self::ROOT), \array_slice(explode(' ', $command), 1));
+
+            self::assertSame(0, $exit, "the welcome page shows «{$command}», which fails: {$said}");
+        }
+    }
+
+    /** The control of the test above: it can see the command the page used to show fail. */
+    public function testARecipeAppliedUnsignedIsRefused(): void
+    {
+        [$exit, $said] = $this->runs((string) realpath(self::ROOT), ['bin/coa', 'recipe:apply', '--recipe=notes']);
+
+        self::assertSame(1, $exit, $said);
+        self::assertStringContainsString('--sign', $said);
     }
 
     public function testCoaWithoutVendorSaysWhatIsMissingInsteadOfAFatalError(): void
