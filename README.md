@@ -16,7 +16,8 @@ No database. No web framework. No command framework. What you get is a substrate
 operate, and a plugin system to grow it.
 
 ```bash
-composer create-project milpa/framework my-app
+php -r 'exit(extension_loaded("sodium") ? 0 : 1);' || echo "Install ext-sodium first"
+composer create-project "milpa/framework:>=0.65.2" my-app
 cd my-app
 php bin/coa
 ```
@@ -52,9 +53,10 @@ operations, signing, the constitution, capabilities, trials, seats and grants in
 | `gpg` with a key that can sign | every command with `--sign` ([Your key](#your-key)) | you can read and preview, and change nothing |
 | `bwrap`, on Linux | trying a change confined before it lands ([bubblewrap](#bubblewrap-what-confines-a-change)) | no capability is enabled, and no recipe finishes |
 
-Check `sodium` before you create the house: `php -m | grep sodium` prints its name. When it is missing, Composer names
-`ext-sodium` and stops. It may also fall back to an older release and stop halfway, which leaves a folder with no
-`vendor/`: enable the extension, delete that folder and create the house again.
+The first line at the top of this page asks for `sodium` before anything is written. Without the extension, the second one names
+`ext-sodium` and stops with no folder made. Keep its version range: a bare `milpa/framework` lets Composer fall back to an
+older release and stop halfway, which leaves a folder with no `vendor/`. If that happened, enable the extension, delete
+that folder and create the house again.
 
 ## What `coa` is
 
@@ -98,7 +100,8 @@ new Operation(
 );
 ```
 
-Return it from a plugin's `operations()` and you are done. A **projector** turns that declaration
+Return it from a plugin's `operations()` and you are done: [GUIDE.md](GUIDE.md#an-operation-of-your-own) has a whole
+plugin to copy. A **projector** turns that declaration
 into each surface's own shape — a command, an MCP tool, a TUI form — and a **renderer** materialises
 it. Neither of them is something you write.
 
