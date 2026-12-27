@@ -109,15 +109,17 @@ final class TheHouseRecordsWhichFrameworkItWasBornFromTest extends TestCase
     /** Stamping an unstamped tree records the version, a time, and a hash per tracked file. */
     public function testStampingRecordsTheVersionAndAHashPerFile(): void
     {
-        self::stamp();
-        self::assertTrue(class_exists(\FrameworkStamp::class));
         $tree = $this->freshTree();
 
         $skeleton = json_decode((string) file_get_contents($tree . '/.milpa/framework.json'), true);
         self::assertIsArray($skeleton);
         self::assertArrayNotHasKey('born', $skeleton, 'the fixture starts as a skeleton, before Composer stamps it');
 
-        self::assertSame(0, \FrameworkStamp::main($tree));
+        self::assertSame(
+            [0, "milpa: this house was born from framework 9.9.9 — 3 files recorded in .milpa/framework.json\n", ''],
+            self::runTheStamp($tree),
+            'whoever creates a house reads which framework it was born from',
+        );
 
         $record = json_decode((string) file_get_contents($tree . '/.milpa/framework.json'), true);
         self::assertIsArray($record);
@@ -140,13 +142,11 @@ final class TheHouseRecordsWhichFrameworkItWasBornFromTest extends TestCase
      */
     public function testStampingTwiceDoesNotOverwriteTheBirthRecord(): void
     {
-        self::stamp();
-        self::assertTrue(class_exists(\FrameworkStamp::class));
         $tree = $this->freshTree();
-        \FrameworkStamp::main($tree);
+        self::assertSame(0, self::runTheStamp($tree)[0]);
 
         file_put_contents($tree . '/public/index.php', "<?php // the app CHANGED this\n");
-        self::assertSame(0, \FrameworkStamp::main($tree));
+        self::assertSame([0, '', ''], self::runTheStamp($tree), 'and it says nothing, because nothing was recorded');
 
         $record = json_decode((string) file_get_contents($tree . '/.milpa/framework.json'), true);
         self::assertIsArray($record);
@@ -160,12 +160,29 @@ final class TheHouseRecordsWhichFrameworkItWasBornFromTest extends TestCase
     /** A tree with no record says so and fails, rather than inventing a version. */
     public function testATreeWithNoRecordRefuses(): void
     {
-        self::stamp();
-        self::assertTrue(class_exists(\FrameworkStamp::class));
         $tree = $this->freshTree();
         unlink($tree . '/.milpa/framework.json');
 
-        self::assertSame(1, \FrameworkStamp::main($tree));
+        self::assertSame(
+            [1, '', "milpa: .milpa/framework.json is missing, so this tree cannot say which framework it is.\n"],
+            self::runTheStamp($tree),
+        );
+    }
+
+    /**
+     * Run the tool of a tree the way Composer does, in its own process: what it prints is part of what it does, and it
+     * is read here instead of landing among the dots of this suite.
+     *
+     * @return array{int, string, string} its exit code, its output and its errors
+     */
+    private static function runTheStamp(string $tree): array
+    {
+        $process = proc_open([\PHP_BINARY, 'tools/stamp-framework.php'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $tree);
+        self::assertIsResource($process);
+        $output = (string) stream_get_contents($pipes[1]);
+        $errors = (string) stream_get_contents($pipes[2]);
+
+        return [proc_close($process), $output, $errors];
     }
 
     /** A minimal skeleton-shaped tree. */
@@ -178,6 +195,8 @@ final class TheHouseRecordsWhichFrameworkItWasBornFromTest extends TestCase
         mkdir($tree . '/public', 0o777, true);
         mkdir($tree . '/config', 0o777, true);
         mkdir($tree . '/tests', 0o777, true);
+        mkdir($tree . '/tools', 0o777, true);
+        copy(self::root() . '/tools/stamp-framework.php', $tree . '/tools/stamp-framework.php');
         file_put_contents($tree . '/.milpa/framework.json', json_encode(['version' => '9.9.9']));
         file_put_contents($tree . '/public/index.php', "<?php // the app's entry point\n");
         file_put_contents($tree . '/config/app.php', "<?php return [];\n");
