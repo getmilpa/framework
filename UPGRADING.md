@@ -1,5 +1,35 @@
 # Upgrading
 
+## After 0.65 — a new house sends a strict Content-Security-Policy
+
+**Your app does not change until you change it.** `config/http.php` is yours, and an app created before this has no
+policy in it. A new one is born with this entry first in `middleware`:
+
+```php
+new SecurityHeadersMiddleware(
+    ContentSecurityPolicy::strict()->withDirective('frame-ancestors', ["'self'"]),
+    frameOptions: 'SAMEORIGIN',
+    hstsMaxAge: null,
+),
+```
+
+To take it, in this order:
+
+1. Update the packages first. Under this header an older one shows pages with no look and controls that do nothing:
+   `milpa/live-web >= 0.38`, `milpa/app-runtime >= 0.256`, and, if you have them, `milpa/admin >= 0.41`,
+   `milpa/agent-workspace >= 0.98` and `milpa/devtools >= 0.58.1`. Composer does not check this list for you: the
+   `conflict` of this project is not in your `composer.json`. Then
+   `composer require "milpa/web-security:>=0.4.0 <1.0"`.
+2. Move what your own pages carry inline into files. If your welcome page is still the one the house was born with, take
+   the new `src/Plugins/HelloPlugin/`: it has an `assets/home.css` and a `HomeAssetsController` that serves it.
+   `docs/CSP-MIGRATION.md` in `milpa/live-web` goes through components, bindings and styles.
+
+   Screens that `make schema-crud` wrote with `milpa/devtools` 0.58.0 have the script of their form inside the page, and
+   updating the package does not change them. Run the same command again, with `--sign`, and it becomes a file; or move
+   that script to a file yourself. Until then, somebody who signed in with a cookie cannot save.
+3. Add the entry with `reportOnly: true`, open your pages with the console visible, and take `reportOnly` out when it
+   stays quiet.
+
 ## 0.20 → 0.21 — the agent runtime moved to a package
 
 **Your app is not broken.** It boots exactly as it did yesterday and every command still works.

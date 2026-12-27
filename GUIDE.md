@@ -249,7 +249,7 @@ form schema.
 `Milpa\Live\Schema\FormDefinition`. Give the picker the gardens this visitor may see.
 
 ```bash
-composer require milpa/forms:0.3.0 milpa/web-security:0.2.1
+composer require milpa/forms:0.4.1
 ```
 
 Put the imports at the top of your plugin file and register the form in `boot()`.
@@ -293,16 +293,18 @@ return [
 ```
 
 In `config/http.php`, wrap `/hours` and its subpaths in a session and a CSRF check, in this order,
-after the line the house already has there.
+after the two entries the house already has there.
 Keep `expose` empty for a form alone. Adding the operation there would publish a
 separate API route. Serve the page over HTTPS and keep the token file private,
 writable by the house and shared by its workers.
 
 ```php
+use Milpa\WebSecurity\ContentSecurityPolicy;
 use Milpa\WebSecurity\CsrfMiddleware;
 use Milpa\WebSecurity\FileCsrfTokenStore;
 use Milpa\WebSecurity\OpaqueSessionMiddleware;
 use Milpa\WebSecurity\PathMatcher;
+use Milpa\WebSecurity\SecurityHeadersMiddleware;
 use Milpa\WebSecurity\SessionHardeningMiddleware;
 use Nyholm\Psr7\Factory\Psr17Factory;
 
@@ -311,6 +313,11 @@ $hours = new PathMatcher(onlyPrefixes: ['/hours']);
 return [
     'expose' => [],
     'middleware' => [
+        new SecurityHeadersMiddleware(
+            ContentSecurityPolicy::strict()->withDirective('frame-ancestors', ["'self'"]),
+            frameOptions: 'SAMEORIGIN',
+            hstsMaxAge: null,
+        ),
         App\Http\NotFoundMiddleware::class,
         new OpaqueSessionMiddleware(matcher: $hours),
         new SessionHardeningMiddleware(matcher: $hours),

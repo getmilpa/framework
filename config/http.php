@@ -12,6 +12,9 @@
 
 declare(strict_types=1);
 
+use Milpa\WebSecurity\ContentSecurityPolicy;
+use Milpa\WebSecurity\SecurityHeadersMiddleware;
+
 /**
  * Qué operaciones de esta app se atienden por HTTP.
  *
@@ -43,8 +46,23 @@ declare(strict_types=1);
  * the first one is the outermost (e.g. `RequestScopeMiddleware`, `TelemetryMiddleware`, `CsrfMiddleware`,
  * `SessionHardeningMiddleware`, `RateLimitMiddleware`).
  *
- * `NotFoundMiddleware` is the only one a house is born with. It gives an empty 404 a body, `404 Not Found` or JSON as
- * the reader asked, and touches nothing else. Delete its line to leave a 404 empty.
+ * A house is born with two:
+ *
+ * `SecurityHeadersMiddleware` sends a strict Content-Security-Policy with every answer: the browser loads what this
+ * house serves, and runs no inline script, no inline style and no `eval`. Keep your pages' code in files and it changes
+ * nothing. It is first so that what the others answer carries it too. To let something in, name it:
+ *
+ *     ContentSecurityPolicy::strict()
+ *         ->withDirective('frame-ancestors', ["'self'"])
+ *         ->withAddedSources('connect-src', 'https://hub.example.com')
+ *         ->withAddedSources('img-src', 'data:', 'https://images.example.com')
+ *
+ * Only this house may frame its pages, which is how the panel previews a screen; `'none'` and `DENY` close that too.
+ * `hstsMaxAge` is off: a browser that hears it once asks for HTTPS on that host, on every port, until it runs out. Turn
+ * it on where the house is served over HTTPS for good.
+ *
+ * `NotFoundMiddleware` gives an empty 404 a body, `404 Not Found` or JSON as the reader asked, and touches nothing else.
+ * Delete its line to leave a 404 empty.
  *
  * @return array{expose: list<string>, openapi?: string|false, middleware?: list<\Psr\Http\Server\MiddlewareInterface|class-string<\Psr\Http\Server\MiddlewareInterface>>}
  */
@@ -52,6 +70,11 @@ return [
     'expose' => [],
     'openapi' => false,
     'middleware' => [
+        new SecurityHeadersMiddleware(
+            ContentSecurityPolicy::strict()->withDirective('frame-ancestors', ["'self'"]),
+            frameOptions: 'SAMEORIGIN',
+            hstsMaxAge: null,
+        ),
         App\Http\NotFoundMiddleware::class,
     ],
 ];
