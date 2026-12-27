@@ -101,7 +101,9 @@ final class HomeController
     private const array WAYS_OUT = [
         ['does' => 'See what it can do', 'command' => 'php bin/coa capabilities'],
         ['does' => 'Preview a change', 'command' => 'php bin/coa capabilities:enable milpa/agent --dry-run'],
-        ['does' => 'Apply a recipe', 'command' => 'php bin/coa recipe:apply --recipe=notes'],
+        // The LIST, not `recipe:apply`: applying takes a key, bubblewrap and the digest of a plan, and planning one
+        // recipe is refused in a house founded on another domain. The list always runs, and prints both commands.
+        ['does' => 'Pick a recipe', 'command' => 'php bin/coa recipe:list'],
         // «Work in», not «Enter»: you are already inside — the app is answering this request. What the
         // shell adds is a place to WORK, which is the concept the other three are named by too.
         ['does' => 'Work in the house', 'command' => 'php bin/coa shell'],

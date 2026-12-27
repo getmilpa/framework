@@ -191,7 +191,7 @@ final class TheWelcomePageIsComposedTest extends TestCase
         self::assertStringNotContainsString('following one changes what it answers', $html);
         self::assertStringNotContainsString('Or look around first', $html, 'a colon makes a label an instruction');
 
-        foreach (['See what it can do', 'Preview a change', 'Apply a recipe', 'Work in the house'] as $concept) {
+        foreach (['See what it can do', 'Preview a change', 'Pick a recipe', 'Work in the house'] as $concept) {
             self::assertStringContainsString('>' . $concept . '<', $html);
         }
         foreach (['and what it could do next', 'pausing for your consent', 'every operation on one screen'] as $mechanism) {
