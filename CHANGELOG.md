@@ -1,6 +1,15 @@
 # Changelog
 
 
+## [0.67.1](https://github.com/getmilpa/framework/compare/v0.67.0...v0.67.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* **first-hour:** register plugins in all 5 shipped recipes, complete manual docs, and stabilize boot test ([4d5bfe7](https://github.com/getmilpa/framework/commit/4d5bfe7731b3c42f0a4cabf6a6bf7bd3b83f77ee))
+* **first-hour:** register the plugin of the notes recipe and correct the guide ([0842171](https://github.com/getmilpa/framework/commit/084217144be3eb0cc143415d70720c4cb0d0f82e))
+* **recipes:** register the plugin each shipped recipe makes ([5a8aaf7](https://github.com/getmilpa/framework/commit/5a8aaf760330e6e682178d459a7a4c7efa075e6e))
+
 ## [0.67.0](https://github.com/getmilpa/framework/compare/v0.66.0...v0.67.0) (2026-12-27)
 
 
