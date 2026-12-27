@@ -20,7 +20,7 @@
     "require": {
         "php": ">=8.3",
         "ext-sodium": "*",
-        "milpa/app-runtime": ">=0.256.0 <1.0",
+        "milpa/app-runtime": ">=0.257.0 <1.0",
         "milpa/command": ">=0.32.2 <1.0",
         "milpa/console": ">=0.28.0 <1.0",
         "milpa/container": ">=0.2.2 <1.0",
@@ -32,7 +32,7 @@
         "milpa/resolver": ">=0.7.2 <1.0",
         "milpa/runtime": ">=0.20.1 <1.0",
         "milpa/tool-runtime": ">=0.13 <1.0",
-        "milpa/web-security": ">=0.4.0 <1.0",
+        "milpa/web-security": ">=0.4.1 <1.0",
         "nyholm/psr7": "^1.8.2",
         "nyholm/psr7-server": "^1.1"
     },
@@ -42,7 +42,7 @@
         "milpa/agent-workspace": "<0.98",
         "milpa/ai-gateway": "<0.8",
         "milpa/container": "<0.2.2",
-        "milpa/devtools": "<0.58.1",
+        "milpa/devtools": "<0.59.0",
         "milpa/live-tui": "<0.4"
     },
     "require-dev": {

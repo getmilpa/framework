@@ -1,8 +1,9 @@
 {
-    "$comment": "Governed Starter Recipe: Scoped JSON API with transactional SQL migrations (db:status/migrate/rollback), Bearer scope auth, and native OpenAPI 3.1 (openapi:export/check). `php bin/coa recipe:plan --recipe=api-sql-auth` says what it needs, free, and prints the signed command that applies it.",
+    "$comment": "Scaffold: the structure of a scoped JSON API over SQL. It leaves a plugin that is registered, a migration that `db:status` lists and `db:migrate` runs, and the operation `items:create`, which answers `not implemented` until you write it with `implement`. `php bin/coa recipe:plan --recipe=api-sql-auth` says what it needs, free, and prints the signed command that applies it.",
+    "kind": "scaffold",
     "foundation": {
-        "domain": "Scoped SQL JSON API",
-        "objective": "Expose authenticated domain operations backed by versioned SQL migrations and drift-checked OpenAPI 3.1 contracts",
+        "domain": "Scoped SQL JSON API (scaffold)",
+        "objective": "Start a JSON API with Bearer scopes from its skeleton: a registered SQL migration ready for db:status and db:migrate, and an operation stub to fill with implement before publishing it in config/http.php and OpenAPI 3.1",
         "boundaries": [
             "explicit HTTP exposure in config/http.php (zero silent auto-publishing)",
             "fail-closed Bearer scope authorization with zero session cookies on API routes",
@@ -21,19 +22,19 @@
         {
             "op": "make",
             "args": {
-                "what": "migration",
+                "what": "plugin",
                 "plugin": "Catalog",
-                "name": "CreateItemsTable",
-                "table": "items",
-                "description": "Create catalog items table"
+                "name": "Catalog"
             }
         },
         {
             "op": "make",
             "args": {
-                "what": "plugin",
+                "what": "migration",
                 "plugin": "Catalog",
-                "name": "Catalog"
+                "name": "CreateItemsTable",
+                "table": "items",
+                "description": "Create catalog items table"
             }
         },
         {
