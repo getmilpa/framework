@@ -48,13 +48,17 @@ $watch?->showReasons((bool) ($config['app']['debug'] ?? false));
 $logger = new ErrorLogLogger();
 $kernel = AppKernel::boot($root, $logger, $config);
 
+// Read before `booted()`: a `middleware` this house cannot use is a boot that failed, and gets the 503 above. Read after it,
+// nothing caught it: 200 with the paths and the trace under `display_errors`, a bare 500 without it.
+$middleware = HttpMiddlewareConfig::fromRoot($root);
+
 // Booted: from here a failure is a request's, and `ExceptionMiddleware` answers it with a 500.
 $watch?->booted();
 
 $psr17 = new Psr17Factory();
 $request = IncomingRequestFactory::creator($psr17)->fromGlobals();
 
-$handler = new RequestHandler($kernel, $psr17, HttpMiddlewareConfig::fromRoot($root));
+$handler = new RequestHandler($kernel, $psr17, $middleware);
 
 // La cadena de autenticación, si esta app la cableó. `AuthenticateMiddleware` resuelve el
 // `Authorization: Bearer …` a un contexto verificado y lo deja en el atributo que las compuertas
