@@ -14,9 +14,13 @@ declare(strict_types=1);
 
 namespace App\Tests\Plugins;
 
+use App\Plugins\HelloPlugin\Controllers\HomeAssetsController;
 use App\Plugins\HelloPlugin\Controllers\HomeController;
 use App\Tests\Support\TemporaryDirectory;
 use Milpa\AppRuntime\Web\ThemeStore;
+use Milpa\Live\Assets\ComponentAssetOrchestrator;
+use Milpa\Live\Components\BrandMarkComponent;
+use Milpa\Live\Components\CodeBlockComponent;
 use Milpa\Live\Support\DesignTokens;
 use Milpa\Live\Theme\SafeThemeMorph;
 use Nyholm\Psr7\ServerRequest;
@@ -44,18 +48,24 @@ final class TheWelcomePageIsComposedTest extends TestCase
             ->getBody();
     }
 
-    public function testOnlyAnExplicitThemeAddsAttributesAndOneStyleAfterTheDesignTokens(): void
+    /** What the page's own stylesheet says, as the browser gets it. */
+    private static function layout(): string
+    {
+        return (string) file_get_contents(\dirname(__DIR__, 2) . '/src/Plugins/HelloPlugin/assets/home.css');
+    }
+
+    public function testOnlyAnExplicitThemeAddsAttributesAndOneStylesheetAfterTheDesignTokens(): void
     {
         $house = new TemporaryDirectory();
         try {
             $store = ThemeStore::forRoot($house->path);
-            $controller = new HomeController('Milpa is running', themeStore: $store);
+            $controller = new HomeController('Milpa is running', assets: new HomeAssetsController($store));
             $render = static fn (): string => (string) $controller->index(new ServerRequest('GET', '/'))->getBody();
 
             $plain = self::page();
             self::assertSame($plain, $render());
             self::assertStringContainsString('<html lang="en">', $plain);
-            self::assertStringNotContainsString('milpa-theme-morph', $plain);
+            self::assertStringNotContainsString('/welcome/theme.css', $plain);
 
             // Saving dark explicitly is different from having no theme file.
             $light = new SafeThemeMorph(mode: 'light', density: 'compact', contrast: 'high', navStyle: 'rail', reducedMotion: true);
@@ -66,11 +76,13 @@ final class TheWelcomePageIsComposedTest extends TestCase
                 foreach ($theme->htmlAttributes() as $name => $value) {
                     self::assertStringContainsString($name . '="' . $value . '"', $root[0]);
                 }
-                $style = '<style id="milpa-theme-morph">' . $theme->toCss() . '</style>';
-                self::assertSame(1, substr_count($html, 'id="milpa-theme-morph"'));
+                $link = '<link rel="stylesheet" href="/welcome/theme.css?v=' . substr(hash('sha256', $theme->toCss()), 0, 12) . '">';
+                self::assertSame(1, substr_count($html, '/welcome/theme.css'));
                 $head = explode('</head>', $html, 2)[0];
-                self::assertStringContainsString($style, $head);
-                self::assertStringContainsString(DesignTokens::TOKENS, explode($style, $head, 2)[0]);
+                self::assertStringContainsString($link, $head);
+                [$before, $after] = explode($link, $head, 2);
+                self::assertStringContainsString(DesignTokens::TOKENS, $before, 'the theme says something else than the tokens');
+                self::assertMatchesRegularExpression('~/welcome/brand-mark\.\w+\.css.*/welcome/code-block\.\w+\.css.*/welcome/home\.css~', $after, 'the page has the last word');
             }
 
             self::assertTrue($store->reset());
@@ -81,9 +93,9 @@ final class TheWelcomePageIsComposedTest extends TestCase
     }
 
     /**
-     * The page with every CSS comment removed — what a selector claim has to be measured against.
+     * The page's stylesheet with every comment removed — what a selector claim has to be measured against.
      *
-     * 🚨 CSS COMMENTS SHIP TO THE BROWSER, AND THIS PAGE'S COMMENTS QUOTE THE SELECTORS THEY FORBID.
+     * 🚨 THE COMMENTS OF THIS PAGE'S STYLESHEET QUOTE THE SELECTORS THEY FORBID.
      * Two assertions in this suite failed on their own prose before this existed: the note explaining
      * why `pre code { background: none }` was retired CONTAINS that selector. It happened twice in one
      * session — once here and once in `milpa/live-web`, whose scoper copies comments verbatim — which
@@ -92,11 +104,11 @@ final class TheWelcomePageIsComposedTest extends TestCase
      */
     private static function selectorsOnly(): string
     {
-        return (string) preg_replace('~/\*.*?\*/~s', '', self::page());
+        return (string) preg_replace('~/\*.*?\*/~s', '', self::layout());
     }
 
     /**
-     * The page with every comment removed — CSS and HTML both.
+     * The page with every comment removed, its own stylesheet and its components' included.
      *
      * 🚨 THIRD TIME IN ONE SESSION, so it is a habit and not an accident: a claim about what the page
      * SAYS cannot be measured against text that explains what it stopped saying. `selectorsOnly()`
@@ -106,7 +118,12 @@ final class TheWelcomePageIsComposedTest extends TestCase
      */
     private static function copyOnly(): string
     {
-        return (string) preg_replace(['~<!--.*?-->~s', '~/\*.*?\*/~s'], '', self::page());
+        $styles = '';
+        foreach ((new ComponentAssetOrchestrator())->collect([BrandMarkComponent::contract(), CodeBlockComponent::contract()])->files() as $file) {
+            $styles .= $file['body'];
+        }
+
+        return (string) preg_replace(['~<!--.*?-->~s', '~/\*.*?\*/~s'], '', self::page() . self::layout() . $styles);
     }
 
     /** The mark Rod could not find anywhere on the page, as the component that owns it. */
@@ -237,9 +254,9 @@ final class TheWelcomePageIsComposedTest extends TestCase
     }
 
     /**
-     * 🚨 EIGHT BLOCKS, ONE STYLESHEET — the reason a component may ship a look at all.
+     * 🚨 FIVE BLOCKS, ONE STYLESHEET — the reason a component may ship a look at all.
      *
-     * Emission is keyed by `name@version`, so a component used eight times costs its stylesheet once.
+     * Emission is keyed by `name@version`, so a component used five times costs its stylesheet once.
      * The alternative, per-instance styling, was measured at ~954 bytes an instance in a system that
      * shipped it.
      */
@@ -247,19 +264,10 @@ final class TheWelcomePageIsComposedTest extends TestCase
     {
         $html = self::page();
 
-        // THE TAG IS COUNTED BY ITS OPENING, NOT BY ITS BYTES. This asserted the exact string
-        // `<style data-milpa-assets="components">` — with the `>` right after the attribute — and
-        // milpa/live-web 0.30 added `data-milpa-components="brand-mark@1 code-block@1"` before it. The
-        // page kept emitting each tag exactly once; the assertion saw 0 and went red on every app this
-        // skeleton creates and on every pull request to it (greenhouse evidence/0995). A claim about
-        // how many times something is emitted cannot be answered by the formatting of what is emitted.
-        self::assertSame(1, substr_count($html, '<style data-milpa-assets="components"'));
-        self::assertSame(1, substr_count($html, '<script data-milpa-assets="components"'));
-
-        // And WHICH components it emitted for, so a bare opening from somewhere else cannot satisfy
-        // the count: the two this page composes, and only once each.
-        preg_match('/<style data-milpa-assets="components"[^>]*data-milpa-components="([^"]*)"/', $html, $declared);
-        self::assertSame(['brand-mark@1', 'code-block@1'], explode(' ', $declared[1] ?? ''), 'the page names the components it emitted for');
+        preg_match_all('~<link rel="stylesheet" href="/welcome/([a-z-]+)\.\w{12}\.css">~', $html, $styles);
+        self::assertSame(['brand-mark', 'code-block'], $styles[1], 'the two this page composes, and only once each');
+        preg_match_all('~<script src="/welcome/([a-z-]+)\.\w{12}\.js" defer></script>~', $html, $scripts);
+        self::assertSame(['code-block'], $scripts[1], 'the copy buttons share one script');
     }
 
     /**
@@ -307,9 +315,7 @@ final class TheWelcomePageIsComposedTest extends TestCase
      */
     public function testThePagesInlineCodeRuleOnlyClaimsItsOwnProse(): void
     {
-        $html = self::page();
-
-        self::assertStringContainsString('p code {', $html);
+        self::assertStringContainsString('p code {', self::selectorsOnly());
         self::assertDoesNotMatchRegularExpression(
             '/^\s*code\s*\{/m',
             self::selectorsOnly(),
@@ -368,7 +374,7 @@ final class TheWelcomePageIsComposedTest extends TestCase
             ->index(new ServerRequest('GET', '/'))->getBody();
 
         self::assertStringContainsString('milpa/framework 9.9.9', $html);
-        self::assertMatchesRegularExpression('/\.version\s*\{[^}]*font-family:\s*var\(--font-mono\)/', $html);
+        self::assertMatchesRegularExpression('/\.version\s*\{[^}]*font-family:\s*var\(--font-mono\)/', self::selectorsOnly());
     }
 
     /**

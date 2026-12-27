@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace App\Plugins\HelloPlugin;
 
 use App\Plugins\HelloPlugin\Controllers\DesignController;
+use App\Plugins\HelloPlugin\Controllers\HomeAssetsController;
 use App\Plugins\HelloPlugin\Controllers\HomeController;
 use Milpa\Attributes\PluginMetadata;
 use Milpa\Http\HttpMethod;
@@ -95,11 +96,13 @@ final class HelloPlugin implements PluginInterface, RouteProviderInterface
             (new AgentOperations($container))->houseStart(),
         );
 
+        $assets = new HomeAssetsController(ThemeStore::forRoot($root));
+        $this->container->registerService(HomeAssetsController::class, $assets);
         $this->container->registerService(HomeController::class, new HomeController(
             $greeting,
             $version,
             $state,
-            ThemeStore::forRoot($root),
+            $assets,
         ));
     }
 
@@ -144,6 +147,14 @@ final class HelloPlugin implements PluginInterface, RouteProviderInterface
                 methods: HttpMethod::GET,
                 name: 'home',
                 handler: new HandlerReference(HomeController::class, 'index'),
+            ),
+            // What the page looks like and what its copy buttons run, as files: a page that carries no
+            // code of its own is what a strict Content-Security-Policy asks for (greenhouse decisions/0675).
+            new Route(
+                path: HomeAssetsController::PREFIX . '/{file}',
+                methods: HttpMethod::GET,
+                name: 'home.asset',
+                handler: new HandlerReference(HomeAssetsController::class, 'file'),
             ),
             // MILPA'S DESIGN SYSTEM, SERVED FROM THIS HOUSE. The tokens and fonts ship inside
             // `milpa/live-web` and nothing reached them, so the page below hand-rolled six hex values

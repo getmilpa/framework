@@ -126,6 +126,40 @@ final class TheDesignSystemIsServedTest extends TestCase
         }
     }
 
+    /** What is missing says so, in words of its own: the name came in the URL, and it is not repeated. */
+    public function testWhatIsMissingSaysSoWithoutRepeatingTheName(): void
+    {
+        $design = new DesignController();
+        $missing = [
+            '/design/nope.css' => $design->file(self::asking('file', 'nope.css')),
+            '/design/nope' => $design->file(self::asking('file', 'nope')),
+            '/design/fonts/nope.woff2' => $design->face(self::asking('face', 'nope.woff2')),
+            'markup in the name' => $design->file(self::asking('file', '<b>nope</b>')),
+        ];
+        foreach ($missing as $url => $response) {
+            self::assertSame(404, $response->getStatusCode(), $url);
+            self::assertSame('text/plain; charset=utf-8', $response->getHeaderLine('Content-Type'), $url);
+            self::assertSame('nosniff', $response->getHeaderLine('X-Content-Type-Options'), $url);
+            self::assertSame('', $response->getHeaderLine('Cache-Control'), $url . ': a later version may ship it');
+            self::assertSame('design asset not found', (string) $response->getBody(), $url);
+        }
+    }
+
+    /** A browser takes each file as the type it is served with, and guesses at none. */
+    public function testEveryServedFileIsTakenOnlyAsItsType(): void
+    {
+        $design = new DesignController();
+        preg_match("#url\\('fonts/([^']+)'\\)#", (string) $design->file(self::asking('file', DesignTokens::FONTS))->getBody(), $found);
+        $served = [$design->face(self::asking('face', $found[1] ?? ''))];
+        foreach ([DesignTokens::TOKENS, DesignTokens::FONTS, DesignTokens::APP_ICON] as $name) {
+            $served[] = $design->file(self::asking('file', $name));
+        }
+        foreach ($served as $response) {
+            self::assertSame(200, $response->getStatusCode());
+            self::assertSame('nosniff', $response->getHeaderLine('X-Content-Type-Options'), $response->getHeaderLine('Content-Type'));
+        }
+    }
+
     /** Long-lived caching, because a released package's asset does not change under its version. */
     public function testAServedFileIsCacheableForALongTime(): void
     {

@@ -83,18 +83,22 @@ final class DesignController
         return $result instanceof RouteResult ? (string) ($result->parameters[$name] ?? '') : '';
     }
 
-    /** Resolves a design file by the name the package knows it under, or 404. */
+    /** Resolves a design file by the name the package knows it under, or a 404 that does not repeat the name. */
     private function serve(string $name): ResponseInterface
     {
         $psr17 = new Psr17Factory();
 
         $path = DesignTokens::path($name);
         if ($path === null) {
-            return $psr17->createResponse(404)->withHeader('Content-Type', 'text/plain');
+            return $psr17->createResponse(404)
+                ->withHeader('Content-Type', 'text/plain; charset=utf-8')
+                ->withHeader('X-Content-Type-Options', 'nosniff')
+                ->withBody($psr17->createStream('design asset not found'));
         }
 
         $response = $psr17->createResponse(200)
             ->withHeader('Content-Type', DesignTokens::contentType($name))
+            ->withHeader('X-Content-Type-Options', 'nosniff')
             // A released package's asset never changes under the same version, and the fonts are the
             // heavy part of this: a year is what «immutable» means in a cache header.
             ->withHeader('Cache-Control', 'public, max-age=31536000, immutable');

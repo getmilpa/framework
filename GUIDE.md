@@ -5,6 +5,7 @@ command you can run now. The house is **steady** when it is founded, offers what
 its agent can reach, can undo every change it adopts, and keeps a record of what you decided and
 measured.
 
+No house yet? The [README](README.md) has the two commands that check your PHP and create one.
 Every command below runs from the house's root. A command that changes something lasting needs
 `--sign`. Step 3 explains why and how. From step 5 on you also need `bwrap`, which is Linux only:
 step 5 says what it is and what happens without it.
@@ -102,8 +103,18 @@ php bin/coa recipe:list
 php bin/coa recipe:plan --recipe=notes
 ```
 
-The plan's last line, `next`, is the command that applies it. It needs your key (step 3), `bwrap` and
-the network:
+`recipe:try` keeps that preview, also without a key:
+
+```bash
+php bin/coa recipe:try --recipe=notes
+```
+
+It writes what the recipe would found, enable and make to `var/trials/recipe-notes-<id>/preview.json`,
+which git ignores, and touches nothing else. It builds nothing either: the recipe runs for the first time
+when you apply it.
+
+The plan's last line, `next`, is the command that applies it (`recipe:try` calls it `promoteCommand`). It
+needs your key (step 3), `bwrap` and the network:
 
 ```bash
 php bin/coa recipe:apply --recipe=notes --plan=<digest> --sign
@@ -173,11 +184,67 @@ is backed by an entity — a route that returns one needs `--returns=page` and a
 `plugins:register` adds the class to `config/plugins.php`, which is a list rather than a scan, so what boots
 is always a versioned decision.
 
+### An operation of your own
+
+A plugin offers operations by implementing `CommandProvider`. This is a whole one. Save it as
+`src/Plugins/GardenPlugin/GardenPlugin.php`:
+
+```php
+<?php
+
+declare(strict_types=1);
+
+namespace App\Plugins\GardenPlugin;
+
+use Milpa\Attributes\PluginMetadata;
+use Milpa\Command\CommandProvider;
+use Milpa\Command\Effect\EffectProfile;
+use Milpa\Command\Operation;
+use Milpa\Support\AbstractPlugin;
+
+#[PluginMetadata(version: '0.1.0', author: 'Your Name', site: 'https://example.com', name: 'GardenPlugin', type: 'Service')]
+final class GardenPlugin extends AbstractPlugin implements CommandProvider
+{
+    private const array HOURS = ['north' => '9 to 5', 'south' => '10 to 2'];
+
+    /** @return list<Operation> */
+    public function operations(): array
+    {
+        return [
+            new Operation(
+                name: 'garden.hours',
+                description: 'The opening hours of one garden',
+                handler: static fn (array $input): array => isset(self::HOURS[$input['garden']])
+                    ? ['ok' => true, 'garden' => $input['garden'], 'hours' => self::HOURS[$input['garden']]]
+                    : ['ok' => false, 'error' => 'there is no garden with that name'],
+                inputSchema: [
+                    'type' => 'object',
+                    'properties' => ['garden' => ['type' => 'string', 'description' => 'Which garden: north or south']],
+                    'required' => ['garden'],
+                    'additionalProperties' => false,
+                ],
+                effects: EffectProfile::readOnly(),
+            ),
+        ];
+    }
+}
+```
+
+```bash
+php bin/coa plugins:register GardenPlugin --sign
+php bin/coa garden:hours --garden=north
+```
+
+It answers `hours: 9 to 5`, and `garden:hours` is now in the list, for an MCP client and for the agent
+too. `effects` says what a call does at worst. Leave it out and the house assumes the worst: even this
+read would ask for your signature. One that writes declares it (`mutating: true` and its `EffectProfile`)
+and then needs `--sign`. Return `'ok' => false` with an `error` when the answer is no: the command exits 1.
+
 ### A public form for an operation
 
-Say a visitor wants to look up a garden's opening hours. Your `Milpa\Command\Operation`
-already asks for `garden`, a string in `$operation->inputSchema['properties']` that
-you listed in `$operation->inputSchema['required']`. That is the form schema.
+Say a visitor wants to look up those hours in the browser. The operation above already asks for
+`garden`, a string in its `inputSchema['properties']` that is also listed in `required`. That is the
+form schema.
 `Milpa\Forms\OperationFormBinder::definitionFor($operation)` reads it into a
 `Milpa\Live\Schema\FormDefinition`. Give the picker the gardens this visitor may see.
 
@@ -186,8 +253,8 @@ composer require milpa/forms:0.3.0 milpa/web-security:0.2.1
 ```
 
 Put the imports at the top of your plugin file and register the form in `boot()`.
-Your house supplies `$operation` and the `$execute` callback. The form hands that
-callback the operation, the validated values and the request. Check the caller's
+`$operation` is the one above, `$this->operations()[0]`. Your house supplies the `$execute`
+callback. The form hands that callback the operation, the validated values and the request. Check the caller's
 authority and any required consent there, run the operation and return a PSR-7 response.
 
 ```php
@@ -211,8 +278,8 @@ $this->container->registerService(OperationFormHandler::class, new OperationForm
 ));
 ```
 
-In `routes()`, send GET and POST to that same handler. Use the `Route`,
-`HttpMethod` and `HandlerReference` imports from `HelloPlugin`.
+A plugin with routes also implements `RouteProviderInterface`. In `routes()`, send GET and POST to that
+same handler. Use its import and the `Route`, `HttpMethod` and `HandlerReference` ones from `HelloPlugin`.
 
 ```php
 return [
@@ -268,6 +335,46 @@ For several pages, `milpa/form-sessions` v0.1.0 gives you a `Milpa\FormSessions\
 with one `FormStep` per page. Put its `FormSessionHandler` behind the same session and CSRF
 checks and give it a store for the drafts. The final callback receives the validated
 values by step and the draft ID.
+
+### Live screens: the plugin and its secret
+
+A **screen** is a page you declare instead of write. The plugin that serves them comes with the house and
+is off. Turn it on in `config/plugins.php`, by hand: `plugins:register` only takes plugins of `src/Plugins/`.
+
+```php
+    \Milpa\AppRuntime\Web\LivePlugin::class,
+```
+
+Now the `screen:*` commands are in the list, and they still cannot work. Being announced is not being
+operational, and the house says which one it is:
+
+```bash
+php bin/coa screen:types
+```
+
+It answers `operational: no` with the reason: a page signs its state, and this house has no secret to sign
+with. Make one outside the house, declare it, and delete the file:
+
+```bash
+(umask 077; php -r 'echo bin2hex(random_bytes(32));' > "$HOME/live.key")
+php bin/coa provider:declare --key=live.secret --file="$HOME/live.key" --sign
+rm "$HOME/live.key"
+php bin/coa screen:types
+```
+
+The value goes to `.milpa/secrets.json`, which git ignores. `screen:types` now lists what a screen can be
+made of, and `php bin/coa components:catalogue --component=callout` says what one of them takes. Declare a
+screen, run `php bin/coa serve` and open `/opening`:
+
+```bash
+php bin/coa screen:declare --name=hours --type=callout --props='{"title":"Open 9 to 5"}' --route=/opening --sign
+```
+
+It is written to `config/screens.json`, which you commit. To see a change before visitors do, propose it:
+`screen:draft` takes the same `name`, `type` and `props` and answers with a revision,
+`screen:promote --revision=<id>` puts it in place and `screen:rollback --revision=<id>` takes it back. The
+three need `--sign`, a proposal included, because the house keeps it. The review page they link to,
+`/live/review`, asks who you are, so it needs `milpa/auth`.
 
 ### Run a worker of your own
 
@@ -482,6 +589,87 @@ do.
 
 `.milpa/evidence/README.md` carries the same template. Write one now for what you adopted in steps 6
 to 9: a `curl` to each route as the check, and a route that does not exist (a 404) as its control.
+
+## 11. Deploy it, and be able to go back
+
+`milpa/ops` is a library, not a capability: it adds no command, so you call it from a script of yours.
+
+```bash
+composer require milpa/ops:^0.5
+```
+
+It switches a link called `current` from one release to the next in one step, checks the house that
+answers, and puts the link back if a check fails. Save this as `bin/deploy.php` and change the site, the
+host and the port:
+
+```php
+<?php
+
+use Milpa\Ops\Deploy\DeployBridge;
+use Milpa\Ops\Deploy\DeployProfile;
+use Milpa\Ops\Deploy\HttpPostRestartProbe;
+use Milpa\Ops\Deploy\ProcessPostRestartProbe;
+use Milpa\Ops\Deploy\SymlinkReleaseStep;
+use Milpa\Ops\Telemetry\LocalFrictionLog;
+
+require dirname(__DIR__) . '/vendor/autoload.php';
+
+// php bin/deploy.php plan|apply <release>
+[, $verb, $name] = $argv;
+$site = '/srv/notes';   // holds 42.tar.gz, releases/42 and the link `current`, which the server serves
+$host = 'notes.example.com';
+$release = $site . '/releases/' . $name;
+$lock = $release . '/composer.lock';
+$sum = hash_file('sha256', $site . '/' . $name . '.tar.gz');
+$bridge = new DeployBridge(new LocalFrictionLog($site . '/deploys.jsonl'));
+
+if ($verb === 'plan') {
+    $made = $bridge->plan(DeployProfile::VpsCaddy, $host, $site . '/current', $host, $sum, $lock);
+    $bridge->savePlan($made['plan'], $site . '/plan.json');
+    echo $made['template'], PHP_EOL, 'Check after the switch: ', implode(', ', $made['requiredProbes']), PHP_EOL;
+    exit(0);
+}
+
+$result = $bridge->applyFromFile(
+    $site . '/plan.json',
+    $host,
+    $sum,
+    hash_file('sha256', $lock),
+    [new SymlinkReleaseStep($site . '/current', $release)],
+    [
+        new ProcessPostRestartProbe('boot', [PHP_BINARY, $site . '/current/bin/coa', 'house:start'], $site),
+        new HttpPostRestartProbe('http://127.0.0.1:8000'),
+    ],
+);
+echo json_encode($result->toArray(), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES), PHP_EOL;
+exit($result->ok ? 0 : 1);
+```
+
+```bash
+php bin/deploy.php plan 42
+php bin/deploy.php apply 42
+```
+
+`plan` changes nothing on the site. It writes `plan.json`, good for an hour, and prints a starting
+configuration for Caddy. `apply` refuses with `plan_context_mismatch` when the archive or `composer.lock` is
+not the planned one, and with `plan_expired` when the hour is over. It compares the archive, not what you
+unpacked from it. It exits 0 only when the new release
+answered every check. Otherwise `rolledBackSteps` says that `current` is where it was.
+
+There are three profiles: `StudentFreeOci` for a free cloud machine, `VpsCaddy` for one server, and
+`DedicatedCanary` for a host with a canary slot. The first two serve the path you give `plan`, so they
+take `$site . '/current'`; `DedicatedCanary` adds `/current` itself, so give it `$site`. A profile picks
+the template and names the checks it expects. `apply` runs the checks you pass and only insists on there
+being one, so write the ones it names.
+
+Two things are yours to add:
+
+- **Restarting PHP.** A running worker keeps the release it started with. Going back undoes the steps in
+  reverse, so one restart after the link would restart the release you are leaving. Use two steps that
+  implement `RollbackableStepInterface`: one before the link that restarts in `rollback()`, and one after it
+  that restarts in `run()`. Name the three in the plan's `plannedSteps`.
+- **What the house wrote.** `var/`, `storage/` and `.milpa/secrets.json` are not in a release. Decide how
+  each release gets them before the first switch. Going back moves the code, never the data.
 
 ## The house is steady when
 
