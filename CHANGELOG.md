@@ -1,6 +1,14 @@
 # Changelog
 
 
+## [0.65.1](https://github.com/getmilpa/framework/compare/v0.65.0...v0.65.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* **http:** read config/http.php once when the routes are built ([3d1f6d9](https://github.com/getmilpa/framework/commit/3d1f6d9522770d5d42016213ca8bf4e06266ec9e))
+* **http:** read the global middlewares inside the boot guard and raise the http and runtime floors ([cf549b9](https://github.com/getmilpa/framework/commit/cf549b90ebb3f6d27015ce9ceb28440a53718e3f))
+
 ## [0.65.0](https://github.com/getmilpa/framework/compare/v0.64.1...v0.65.0) (2026-12-26)
 
 
