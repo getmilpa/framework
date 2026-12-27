@@ -1,6 +1,13 @@
 # Changelog
 
 
+## [0.68.1](https://github.com/getmilpa/framework/compare/v0.68.0...v0.68.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* **recipes:** verify all recipe outcomes in CI and enforce complexity ratchet ([#240](https://github.com/getmilpa/framework/issues/240)) ([a5d9282](https://github.com/getmilpa/framework/commit/a5d92829ad1f779203d6d09695e86934f41b1cad))
+
 ## [0.68.0](https://github.com/getmilpa/framework/compare/v0.67.1...v0.68.0) (2026-12-27)
 
 
