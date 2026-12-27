@@ -1,6 +1,13 @@
 # Changelog
 
 
+## [0.68.0](https://github.com/getmilpa/framework/compare/v0.67.1...v0.68.0) (2026-12-27)
+
+
+### Features
+
+* **recipes:** ship a web form that works and say which recipes are scaffolds ([#238](https://github.com/getmilpa/framework/issues/238)) ([011b2a8](https://github.com/getmilpa/framework/commit/011b2a818a6061272e28e6f85227c250fa1932fa))
+
 ## [0.67.1](https://github.com/getmilpa/framework/compare/v0.67.0...v0.67.1) (2026-12-27)
 
 
