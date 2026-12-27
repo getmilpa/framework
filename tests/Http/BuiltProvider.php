@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace App\Tests\Http;
 
 use Milpa\Command\CommandProvider;
+use Milpa\Command\Effect\EffectProfile;
 use Milpa\Command\Operation;
 
 /** A provider of `config/operations.php` that remembers it was built. */
@@ -30,6 +31,6 @@ final class BuiltProvider implements CommandProvider
     /** @return list<Operation> */
     public function operations(): array
     {
-        return [new Operation('shelf.read', 'Read the shelf.', static fn (): array => [], surfaces: ['cli', 'http'])];
+        return [new Operation('shelf.read', 'Read the shelf.', static fn (): array => [], surfaces: ['cli', 'http'], effects: EffectProfile::readOnly())];
     }
 }
