@@ -131,6 +131,8 @@ php bin/coa recipe:apply --recipe=notes --plan=<digest> --sign
 ```
 
 `notes` registers the plugin it makes, so when it ends `php bin/coa serve` answers `GET /notes`, in JSON.
+It is a `starter`, like `web-forms-live`, which leaves a form at `/contacts`. The list calls the others
+`scaffold`: they leave the structure, and operations that answer `not implemented` until you write them.
 
 If you founded the house in step 4 on another domain, the plan answers `foundation_incompatible`: go on
 by hand, or try the recipe in a house of its own.

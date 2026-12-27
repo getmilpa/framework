@@ -93,14 +93,57 @@ final class TheSkeletonShipsTheFirstHourTest extends TestCase
     #[DataProvider('shippedRecipes')]
     public function testAShippedRecipeEndsByRegisteringThePluginItMakes(string $name): void
     {
-        $recipe = json_decode((string) file_get_contents($this->root . '/recipes/' . $name . '.json'), true, 512, \JSON_THROW_ON_ERROR);
-        self::assertIsArray($recipe);
-        $work = $recipe['work'];
+        $work = $this->recipe($name)['work'];
         self::assertIsArray($work);
         $made = array_values(array_unique(array_column(array_column($work, 'args'), 'plugin')));
 
         self::assertCount(1, $made, "recipe «{$name}» makes more than one plugin, and this test looks at one");
         self::assertSame(['op' => 'plugins.register', 'args' => ['name' => $made[0]]], end($work));
+    }
+
+    /**
+     * What a recipe promises is what it leaves: a starter works when it ends, and a scaffold says that it is one before
+     * anybody signs it. An operation that nobody wrote makes it a scaffold whatever its file says.
+     */
+    public function testAShippedRecipeSaysWhetherItWorksOrIsLeftToWrite(): void
+    {
+        $kinds = ['notes' => 'starter', 'api-sql-auth' => 'scaffold', 'web-forms-live' => 'starter', 'saas-multitenant' => 'scaffold', 'worker-jobs' => 'scaffold'];
+        self::assertSame(self::SHIPPED, array_keys($kinds));
+
+        foreach ($kinds as $name => $kind) {
+            $declared = $this->recipe($name);
+            self::assertSame($kind, $declared['kind'] ?? null, $name);
+            self::assertSame($kind, Recipe::fromArray($name, $declared)->kind, "what «{$name}» declares is what the runtime reads");
+            self::assertIsArray($declared['foundation']);
+            self::assertIsString($declared['foundation']['domain']);
+            self::assertSame($kind === 'scaffold', str_ends_with($declared['foundation']['domain'], ' (scaffold)'), $name);
+        }
+    }
+
+    public function testTheWebFormIsAFormSomebodyCanSend(): void
+    {
+        self::assertSame([
+            ['op' => 'make', 'args' => ['what' => 'form', 'plugin' => 'Contacts', 'name' => 'Inquiry', 'route' => '/contacts', 'fields' => 'name:string:80, email:string:160, message:text']],
+            ['op' => 'plugins.register', 'args' => ['name' => 'Contacts']],
+        ], $this->recipe('web-forms-live')['work']);
+    }
+
+    /** `make what=migration` writes the plugin that lists it when there is none, and `make what=plugin` refuses one that is there. */
+    public function testTheApiMakesItsPluginBeforeTheMigrationThatGoesInIt(): void
+    {
+        $work = $this->recipe('api-sql-auth')['work'];
+        self::assertIsArray($work);
+
+        self::assertSame(['plugin', 'migration', 'operation'], array_column(array_column($work, 'args'), 'what'));
+    }
+
+    /** @return array<array-key, mixed> */
+    private function recipe(string $name): array
+    {
+        $recipe = json_decode((string) file_get_contents($this->root . '/recipes/' . $name . '.json'), true, 512, \JSON_THROW_ON_ERROR);
+        self::assertIsArray($recipe);
+
+        return $recipe;
     }
 
     /** @return iterable<string, array{string}> */

@@ -1,12 +1,14 @@
 {
-    "$comment": "Governed Starter Recipe: Server-driven Dynamic UI v2 screens paired with CSRF-protected accessible HTML5 web forms (milpa/forms + milpa/web-security). `php bin/coa recipe:plan --recipe=web-forms-live` says what it needs, free, and prints the signed command that applies it.",
+    "$comment": "Starter: a public web form that works when the recipe ends. The page at /contacts, `php bin/coa contacts:submit_inquiry` and MCP run one operation, and what they save is the same row. `php bin/coa recipe:plan --recipe=web-forms-live` says what it needs, free, and prints the signed command that applies it. Edit the fields and the route, or copy this file under another name.",
+    "kind": "starter",
     "foundation": {
-        "domain": "Server-driven web app with CSRF forms and Dynamic UI v2",
-        "objective": "Collect validated web submissions through CSRF-protected HTML5 forms and project live state onto accessible @milpa/design screens",
+        "domain": "CSRF-protected web form (starter)",
+        "objective": "Collect inquiries at /contacts through an accessible HTML5 form with CSRF protection, built on milpa/forms, milpa/web-security and milpa/data, whose one operation also runs from the terminal and MCP; ready to add screens with screen:declare",
         "boundaries": [
             "zero raw HTML/CSS/JS templates in screens or component words",
             "hardened session cookies and CSRF tokens scoped strictly to form routes",
-            "declarative Operation schemas shared across forms, CLI, and MCP"
+            "one Operation schema shared by the form, the CLI and MCP",
+            "the public page never shows what others sent"
         ]
     },
     "requires": {
@@ -21,21 +23,11 @@
         {
             "op": "make",
             "args": {
-                "what": "entity",
+                "what": "form",
                 "plugin": "Contacts",
                 "name": "Inquiry",
-                "fields": "name:string:80, email:string:160, message:text, resolved:bool"
-            }
-        },
-        {
-            "op": "make",
-            "args": {
-                "what": "operation",
-                "plugin": "Contacts",
-                "name": "SubmitInquiry",
-                "operation": "contacts:submit",
-                "entity": "Inquiry",
-                "fields": "name:string, email:string, message:string"
+                "route": "/contacts",
+                "fields": "name:string:80, email:string:160, message:text"
             }
         },
         {

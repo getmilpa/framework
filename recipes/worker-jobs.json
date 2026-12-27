@@ -1,8 +1,9 @@
 {
-    "$comment": "Governed Starter Recipe: Crash-safe background jobs with commit-before-ack idempotency, exponential retries, dead-letter queue (jobs:status/work/dlq:list/dlq:retry), SQL storage, and redacted telemetry. `php bin/coa recipe:plan --recipe=worker-jobs` says what it needs, free, and prints the signed command that applies it.",
+    "$comment": "Scaffold: the structure of a background job worker. It leaves a plugin that is registered, a migration that `db:status` lists, a job handler to write, and the operation `notifications:enqueue`, which answers `not implemented` until you write it with `implement`. `php bin/coa recipe:plan --recipe=worker-jobs` says what it needs, free, and prints the signed command that applies it.",
+    "kind": "scaffold",
     "foundation": {
-        "domain": "Idempotent background job worker",
-        "objective": "Process versioned background jobs in bounded supervisor steps with commit-before-ack idempotency, dead-letter recovery, and correlated telemetry",
+        "domain": "Idempotent background job worker (scaffold)",
+        "objective": "Start a background job worker from its skeleton: a registered SQL migration ready for db:status and db:migrate, a job handler to write, and an operation stub to fill with implement, with the packages for queues, retries, dead letters and telemetry enabled",
         "boundaries": [
             "never spawn background daemons; external supervisors run bounded `jobs:work --max=N` steps",
             "every job handler is idempotent by idempotencyKey before queue acknowledgement",

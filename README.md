@@ -278,7 +278,12 @@ Composer. It also needs a house that is not founded yet, or founded on that same
 answers `foundation_incompatible`. Without `--plan` the recipe runs step by step and pauses for your consent, and those
 pauses are kept by `milpa/agent`, which a new house does not have.
 
-`notes` also registers the plugin it makes: when it ends, `php bin/coa serve` answers `GET /notes` with JSON.
+Each recipe says which `kind` it is, in the list and in the plan:
+
+| Kind | Recipes | What is there when it ends |
+|---|---|---|
+| `starter` | `notes`, `web-forms-live` | something that works: with `php bin/coa serve`, `notes` answers `GET /notes` with JSON, and `web-forms-live` serves a form at `/contacts` |
+| `scaffold` | `api-sql-auth`, `saas-multitenant`, `worker-jobs` | the structure, registered, with parts to write: an operation answers `not implemented` until you fill it with `php bin/coa implement` |
 
 ## Two screens
 

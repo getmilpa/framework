@@ -1,8 +1,9 @@
 {
-    "$comment": "Governed Starter Recipe: Multi-tenant SaaS with per-request isolation (milpa/request-scope), scope auth, transactional SQL, explicit state machines, and filtered queries. `php bin/coa recipe:plan --recipe=saas-multitenant` says what it needs, free, and prints the signed command that applies it.",
+    "$comment": "Scaffold: the structure of a multi-tenant SaaS. It leaves a plugin that is registered, a migration that `db:status` lists, the entity Workspace with its repository, and the operation `workspaces:create`, which answers `not implemented` until you write it with `implement`. The isolation of tenants, the states and the filters are yours to write with the packages it enables. `php bin/coa recipe:plan --recipe=saas-multitenant` says what it needs, free, and prints the signed command that applies it.",
+    "kind": "scaffold",
     "foundation": {
-        "domain": "Multi-tenant SaaS platform",
-        "objective": "Serve isolated tenant workspaces with explicit state transitions, filtered queries, and zero cross-tenant leakage under concurrent workers",
+        "domain": "Multi-tenant SaaS platform (scaffold)",
+        "objective": "Start a multi-tenant SaaS from its skeleton: a registered SQL migration ready for db:status and db:migrate, a workspace entity, and an operation stub to fill with implement, with the packages for request scope, state machines and filtered queries enabled",
         "boundaries": [
             "tenant context bound strictly per request via milpa/request-scope and reset in finally blocks",
             "no ambient global scopes or static tenant state",
