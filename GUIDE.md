@@ -77,6 +77,16 @@ the package brings in `config/operations.php` and `config/plugins.php`. A bare `
 does the first, so the house holds the code and does not offer it. Read those two files in a diff:
 they are the record of what this house runs.
 
+`milpa/devtools`, the one you just enabled, is optional, and `doctor` lives in it. Ask it whether the house holds:
+
+```bash
+php bin/coa doctor --ci
+```
+
+It exits `0` when the house boots, every plugin finds what it needs and its HTTP entry can answer, and `1` when
+not, so a pipeline can run it. With `--json` the same answer is data, and a pass says `"ci_ok":true`. A `✗` under
+the promises of reversal is something for you to read: it does not fail the check.
+
 ### bwrap: a package is tried before it is installed
 
 Before it installs anything, `capabilities:enable` boots the house with the new package inside
@@ -119,6 +129,8 @@ needs your key (step 3), `bwrap` and the network:
 ```bash
 php bin/coa recipe:apply --recipe=notes --plan=<digest> --sign
 ```
+
+`notes` registers the plugin it makes, so when it ends `php bin/coa serve` answers `GET /notes`, in JSON.
 
 If you founded the house in step 4 on another domain, the plan answers `foundation_incompatible`: go on
 by hand, or try the recipe in a house of its own.
@@ -175,14 +187,22 @@ php bin/coa routes:list
 php bin/coa serve
 ```
 
-`make` scaffolds by *what* you want: here `resource` is the whole slice — the `Note` entity, a page a
-visitor reads at `/notes`, and the plugin that holds them. (Each artifact is its own `what`: `make entity`,
-`make page`, `make crud`, `make controller`; run `php bin/coa operation:contract make` for the list. A page
-is backed by an entity — a route that returns one needs `--returns=page` and an `--entity` — which is why
-`resource`, that makes both at once, is the shortest first step.) `serve` answers at
-`http://localhost:8000/` until you stop it with Ctrl-C. `make` verifies what it writes before it lands.
-`plugins:register` adds the class to `config/plugins.php`, which is a list rather than a scan, so what boots
-is always a versioned decision.
+`make` scaffolds by *what* you want: here `resource` is a **REST resource that answers JSON**. It writes the
+`Note` entity, a service, a JSON controller, the gate of the routes that write, and the `Notes` plugin that
+holds them and registers a repository for the entity. It also writes a test, `tests/Plugins/Notes/NoteTest.php`,
+which fails until you say in it what the service must do. (Each artifact is its own `what`: `make entity`,
+`make crud`, `make controller`; run `php bin/coa operation:contract make` for the list.)
+
+`serve` answers at `http://localhost:8000/` until you stop it with Ctrl-C. `GET /notes` says
+`{"items":[],"limit":50,"offset":0}`: anybody may read, and a `POST` from a caller the house does not
+recognise is refused. It is not a page. For HTML a person reads, use one of these instead:
+
+- `make schema-crud` makes the list and the form of a table your SQL database already has.
+- `screen:declare` serves a page you declare instead of write: see
+  [Live screens](#live-screens-the-plugin-and-its-secret).
+
+`make` verifies what it writes before it lands. `plugins:register` adds the class to `config/plugins.php`,
+which is a list rather than a scan, so what boots is always a versioned decision.
 
 ### An operation of your own
 

@@ -19,6 +19,7 @@ use Milpa\AppRuntime\Support\Capabilities;
 use Milpa\AppRuntime\Support\Operations;
 use Milpa\Command\Operation;
 use Milpa\Runtime\Kernel;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -30,6 +31,9 @@ use PHPUnit\Framework\TestCase;
  */
 final class TheSkeletonShipsTheFirstHourTest extends TestCase
 {
+    /** The ones the skeleton ships: whoever owns the house may add others, and those are not judged here. */
+    private const array SHIPPED = ['notes', 'api-sql-auth', 'web-forms-live', 'saas-multitenant', 'worker-jobs'];
+
     private string $root;
 
     protected function setUp(): void
@@ -39,16 +43,10 @@ final class TheSkeletonShipsTheFirstHourTest extends TestCase
 
     public function testTheShippedRecipeIsOneTheAppCanApply(): void
     {
-        $expectedRecipes = [
-            'notes',
-            'api-sql-auth',
-            'web-forms-live',
-            'saas-multitenant',
-            'worker-jobs',
-        ];
         $known = array_keys(Capabilities::knownOptIns());
+        $operations = $this->operations();
 
-        foreach ($expectedRecipes as $name) {
+        foreach (self::SHIPPED as $name) {
             $file = $this->root . '/recipes/' . $name . '.json';
             $this->assertFileExists($file);
             $decl = json_decode((string) file_get_contents($file), true, 512, \JSON_THROW_ON_ERROR);
@@ -67,21 +65,55 @@ final class TheSkeletonShipsTheFirstHourTest extends TestCase
             $this->assertContains('milpa/devtools', $recipe->capabilities, "recipe «{$name}» scaffolds, so it must switch the generators on first");
 
             $this->assertNotSame([], $recipe->work, "recipe «{$name}» with no work is a foundation, not a recipe");
+            $made = [];
             foreach ($recipe->work as $step) {
                 $this->assertArrayHasKey('op', $step);
-                $this->assertSame('make', $step['op'], "shipped recipe «{$name}» scaffolds; every other origin of work is a capability");
+                $this->assertContains($step['op'], ['make', 'plugins.register'], "shipped recipe «{$name}» scaffolds and registers what it scaffolded; every other origin of work is a capability");
                 $args = $step['args'] ?? null;
                 self::assertIsArray($args);
+                if ($step['op'] === 'plugins.register') {
+                    // A recipe runs an operation under its own name: `plugins:register`, as the terminal takes it, is none.
+                    self::assertArrayHasKey($step['op'], $operations);
+                    self::assertSame($operations[$step['op']]->inputSchema['required'] ?? null, array_keys($args));
+                    self::assertContains($args['name'], $made, "recipe «{$name}» registers a plugin that no earlier step makes");
+                    continue;
+                }
                 foreach (['what', 'plugin', 'name'] as $required) {
                     $this->assertArrayHasKey($required, $args, "`make` requires `{$required}` in recipe «{$name}»");
                 }
+                $made[] = $args['plugin'];
             }
+        }
+    }
+
+    /**
+     * A plugin that is made and not registered does not boot: its routes are a 404 and its operations are not offered.
+     * It goes last, because a later step can be the one that makes the plugin or gives it something to offer.
+     */
+    #[DataProvider('shippedRecipes')]
+    public function testAShippedRecipeEndsByRegisteringThePluginItMakes(string $name): void
+    {
+        $recipe = json_decode((string) file_get_contents($this->root . '/recipes/' . $name . '.json'), true, 512, \JSON_THROW_ON_ERROR);
+        self::assertIsArray($recipe);
+        $work = $recipe['work'];
+        self::assertIsArray($work);
+        $made = array_values(array_unique(array_column(array_column($work, 'args'), 'plugin')));
+
+        self::assertCount(1, $made, "recipe «{$name}» makes more than one plugin, and this test looks at one");
+        self::assertSame(['op' => 'plugins.register', 'args' => ['name' => $made[0]]], end($work));
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function shippedRecipes(): iterable
+    {
+        foreach (self::SHIPPED as $name) {
+            yield $name => [$name];
         }
     }
 
     public function testTheSkeletonOffersRecipeApplyAndNothingItDidNotOptInto(): void
     {
-        $offered = $this->offered();
+        $offered = array_keys($this->operations());
 
         $this->assertContains('recipe:apply', $offered, 'the recipe capability is wired in config/operations.php');
         $this->assertContains('recipe:plan', $offered);
@@ -114,8 +146,8 @@ final class TheSkeletonShipsTheFirstHourTest extends TestCase
         $this->assertStringContainsString('is_file(__DIR__ . $path)', $source);
     }
 
-    /** @return list<string> */
-    private function offered(): array
+    /** @return array<string, Operation> what this house offers, by name */
+    private function operations(): array
     {
         $boot = require $this->root . '/config/boot.php';
         $config = require $this->root . '/config/app.php';
@@ -127,6 +159,6 @@ final class TheSkeletonShipsTheFirstHourTest extends TestCase
         ]);
         $boot['container']->registerService(Kernel::class, $kernel);
 
-        return array_map(static fn (Operation $op): string => $op->name, Operations::all($kernel, $this->root));
+        return array_column(Operations::all($kernel, $this->root), null, 'name');
     }
 }

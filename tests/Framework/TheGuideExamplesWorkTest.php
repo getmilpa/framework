@@ -53,6 +53,30 @@ final class TheGuideExamplesWorkTest extends IsolatedHttpTestCase
         self::assertLessThan($command[0][1], $check, 'the check comes first');
     }
 
+    /** Pasted whole, the check has to stop Composer and not only say something. `-n` is how most builds lose sodium. */
+    public function testTheFirstCommandReachesComposerOnlyWhenThisPhpHasSodium(): void
+    {
+        if (preg_match('/^```bash\n(php -r .*?^composer create-project .*? my-app)$/ms', (string) @file_get_contents(self::SOURCE . '/README.md'), $block) !== 1) {
+            self::markTestSkipped('this README does not check for sodium before it creates a house');
+        }
+        $this->write('typed.sh', $block[1] . "\n");
+        $this->write('fake/composer', "#!/bin/sh\necho composer ran\n");
+        foreach (['', ' -n'] as $flags) {
+            $this->write('fake/php', "#!/bin/sh\nexec '" . \PHP_BINARY . "'{$flags} \"\$@\"\n");
+            foreach (['php', 'composer'] as $fake) {
+                self::assertTrue(chmod($this->root . '/fake/' . $fake, 0o700));
+            }
+            $path = 'PATH=' . $this->root . '/fake:' . getenv('PATH');
+            $loaded = $this->runs('env', $path, 'php', '-r', 'echo extension_loaded("sodium") ? "yes" : "no";')[1];
+
+            self::assertContains($loaded, ['yes', 'no']);
+            self::assertSame(
+                $loaded === 'yes' ? [0, "composer ran\n"] : [1, "Install ext-sodium first\n"],
+                $this->runs('env', $path, 'sh', 'typed.sh'),
+            );
+        }
+    }
+
     public function testTheOperationOfTheGuideAnswersAsTheGuideSays(): void
     {
         $this->write('src/Plugins/GardenPlugin/GardenPlugin.php', $this->example('final class GardenPlugin'));
@@ -165,12 +189,18 @@ final class TheGuideExamplesWorkTest extends IsolatedHttpTestCase
     /** @return array{int, string} */
     private function php(string ...$arguments): array
     {
+        return $this->runs(\PHP_BINARY, ...$arguments);
+    }
+
+    /** @return array{int, string} */
+    private function runs(string ...$command): array
+    {
         $keyring = $this->root . '/storage/keyring';
         if (!is_dir($keyring)) {
             mkdir($keyring, 0o700);
         }
         $process = proc_open(
-            [\PHP_BINARY, ...$arguments],
+            $command,
             [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['redirect', 1]],
             $pipes,
             $this->root,
