@@ -1,6 +1,14 @@
 # Changelog
 
 
+## [0.67.0](https://github.com/getmilpa/framework/compare/v0.66.0...v0.67.0) (2026-12-27)
+
+
+### Features
+
+* **http:** send a strict Content-Security-Policy by default ([e3fb61e](https://github.com/getmilpa/framework/commit/e3fb61e2eda178ffe11373b7f30395418401bd12))
+* **http:** send a strict Content-Security-Policy by default ([c63b6e1](https://github.com/getmilpa/framework/commit/c63b6e1b382a5d1e01bb19e5d87b11d1245120a7))
+
 ## [0.66.0](https://github.com/getmilpa/framework/compare/v0.65.2...v0.66.0) (2026-12-27)
 
 
