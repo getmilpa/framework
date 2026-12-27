@@ -19,6 +19,7 @@
     ],
     "require": {
         "php": ">=8.3",
+        "ext-sodium": "*",
         "milpa/app-runtime": ">=0.250 <1.0",
         "milpa/command": ">=0.32.1 <1.0",
         "milpa/console": ">=0.27.0 <1.0",

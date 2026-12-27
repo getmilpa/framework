@@ -15,6 +15,17 @@ declare(strict_types=1);
 
 use Milpa\AppRuntime\Console\Application;
 
-require __DIR__ . '/../vendor/autoload.php';
+$autoload = __DIR__ . '/../vendor/autoload.php';
+if (!is_file($autoload)) {
+    // Composer writes the house before it installs what the house needs, so a refusal leaves this file with no vendor/.
+    fwrite(\STDERR, "coa: this house has no vendor/autoload.php, so nothing can run yet.\n"
+        . (\extension_loaded('sodium') ? '' : '  This PHP (' . \PHP_VERSION . ", " . \PHP_BINARY . ") has no sodium extension, and the house is not installed without it. Enable it first.\n")
+        . "  If `composer create-project` just stopped here, delete this folder and create the house again.\n"
+        . "  In a house that already worked, run `composer install`.\n");
+
+    exit(1);
+}
+
+require $autoload;
 
 exit((new Application(\dirname(__DIR__)))->run($argv));
