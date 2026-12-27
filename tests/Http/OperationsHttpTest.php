@@ -21,6 +21,7 @@ use Milpa\Command\Operation;
 use Milpa\Console\Http\HttpProjector;
 use Milpa\Command\OperationHttpPolicy;
 use Milpa\Container\DIContainer;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -277,6 +278,81 @@ final class OperationsHttpTest extends TestCase
         $this->expectException(\RuntimeException::class);
         $this->expectExceptionMessageMatches('/«nobody».*plugins\.list.*shelf\.read/s');
         $this->exposed();
+    }
+
+    /** The wildcard asks for every operation of the house, so nothing is left unbuilt whatever the runtime knows. */
+    public function testTheWildcardBuildsTheWholeHouseEvenBesideAName(): void
+    {
+        foreach ([['*'], ['plugins.list', '*']] as $names) {
+            $this->houseWithAProviderThatSaysWhenItIsBuilt();
+            $this->expose(...$names);
+
+            self::assertContains('shelf.read', $this->exposed());
+            self::assertTrue(BuiltProvider::$built, implode(' and ', $names));
+        }
+    }
+
+    /**
+     * @return iterable<string, array{string, int}>
+     */
+    public static function housesAskedForTheirRoutes(): iterable
+    {
+        yield 'nothing exposed' => ["['expose' => []]", 0];
+        yield 'one operation' => ["['expose' => ['shelf.read']]", 1];
+        yield 'the document turned off' => ["['expose' => ['shelf.read'], 'openapi' => false]", 1];
+    }
+
+    /** `config/http.php` runs once for all the routes, so what is exposed and what is documented cannot be two answers. */
+    #[DataProvider('housesAskedForTheirRoutes')]
+    public function testTheRoutesReadTheDeclarationOnce(string $declared, int $routes): void
+    {
+        $this->houseWithAProviderThatSaysWhenItIsBuilt();
+        $this->declareCountingReads($declared);
+        $plugin = $this->plugin();
+
+        self::assertCount($routes, $plugin->routes());
+        self::assertSame(1, $this->reads());
+
+        $plugin->routes();
+        self::assertSame(2, $this->reads(), 'a worker that asks again reads what the file says now');
+
+        self::assertCount($routes, $plugin->exposedOperations());
+        self::assertSame(3, $this->reads(), 'and so does whoever asks only what is exposed');
+    }
+
+    /** A document that cannot be mounted still stops the boot, and is found in the same reading. */
+    public function testADocumentThatCannotBeMountedIsRefusedInTheSameReading(): void
+    {
+        $this->houseWithAProviderThatSaysWhenItIsBuilt();
+        $this->declareCountingReads("['expose' => ['shelf.read'], 'openapi' => '']");
+        try {
+            $this->plugin()->routes();
+            self::fail('An empty path is not a place to mount a document.');
+        } catch (\RuntimeException $error) {
+            self::assertStringContainsString("'openapi'", $error->getMessage());
+        }
+        self::assertSame(1, $this->reads());
+    }
+
+    /** Neither a house without the file nor one whose file returns nothing publishes anything. */
+    public function testAHouseThatDeclaresNothingHasNoRoutes(): void
+    {
+        self::assertSame([], $this->plugin()->routes());
+        self::assertSame([], $this->plugin()->exposedOperations());
+
+        file_put_contents($this->tmp . '/config/http.php', "<?php\n");
+        self::assertSame([], $this->plugin()->routes());
+        self::assertSame([], $this->plugin()->exposedOperations());
+    }
+
+    private function declareCountingReads(string $declared): void
+    {
+        file_put_contents($this->tmp . '/config/http.php', "<?php\n\nfile_put_contents(__DIR__ . '/reads', '.', FILE_APPEND);\n\nreturn {$declared};\n");
+    }
+
+    private function reads(): int
+    {
+        return \strlen((string) file_get_contents($this->tmp . '/config/reads'));
     }
 
     private function houseWithAProviderThatSaysWhenItIsBuilt(): void

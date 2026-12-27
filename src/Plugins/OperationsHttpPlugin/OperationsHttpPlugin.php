@@ -112,7 +112,8 @@ class OperationsHttpPlugin implements PluginInterface, RouteProviderInterface
     public function routes(): array
     {
         $routes = [];
-        $expuestas = $this->exposed();
+        $config = $this->httpConfig();
+        $expuestas = $this->exposed($config);
         if ($expuestas !== []) {
             $politica = $this->container->has(OperationHttpPolicy::class)
                 ? $this->container->get(OperationHttpPolicy::class)
@@ -146,7 +147,7 @@ class OperationsHttpPlugin implements PluginInterface, RouteProviderInterface
             $routes = $proyector->routes();
         }
 
-        $openApiRoute = $this->openApiRoute();
+        $openApiRoute = $this->openApiRoute($config);
         if ($openApiRoute !== null) {
             $routes[] = $openApiRoute;
         }
@@ -158,17 +159,12 @@ class OperationsHttpPlugin implements PluginInterface, RouteProviderInterface
      * Mounts the opt-in OpenAPI 3.1 HTTP route when `config/http.php` declares `'openapi' => '/path'`.
      * Fails closed at boot if `milpa/openapi` (>=0.3) or `OpenApiSourceInterface` is missing, or if
      * the declared path is not a valid literal GET path.
+     *
+     * @param array{expose?: list<string>, openapi?: mixed} $config
      */
-    private function openApiRoute(): ?\Milpa\Http\Routing\Route
+    private function openApiRoute(array $config): ?\Milpa\Http\Routing\Route
     {
-        $config = $this->appRoot() . '/config/http.php';
-        if (!is_file($config)) {
-            return null;
-        }
-
-        /** @var array{openapi?: mixed} $declarado */
-        $declarado = require $config;
-        $raw = $declarado['openapi'] ?? false;
+        $raw = $config['openapi'] ?? false;
         if ($raw === false) {
             return null;
         }
@@ -222,7 +218,23 @@ class OperationsHttpPlugin implements PluginInterface, RouteProviderInterface
      */
     public function exposedOperations(): array
     {
-        return $this->exposed();
+        return $this->exposed($this->httpConfig());
+    }
+
+    /**
+     * What `config/http.php` declares, or nothing when the file is missing or returns something else.
+     *
+     * {@see self::routes()} reads it once and hands it over, so every route of a request comes from the same reading.
+     * Nothing is kept: a worker that asks again gets what the file says then.
+     *
+     * @return array{expose?: list<string>, openapi?: mixed}
+     */
+    private function httpConfig(): array
+    {
+        $file = $this->appRoot() . '/config/http.php';
+        $declared = is_file($file) ? require $file : [];
+
+        return \is_array($declared) ? $declared : [];
     }
 
     /**
@@ -231,22 +243,17 @@ class OperationsHttpPlugin implements PluginInterface, RouteProviderInterface
      * Un nombre que no corresponde a ninguna operación se DICE al arrancar. Ignorarlo dejaría a
      * alguien esperando una ruta que nunca se registró, y buscando el error en el servidor web.
      *
+     * @param array{expose?: list<string>, openapi?: mixed} $config
+     *
      * @return list<Operation>
      */
-    private function exposed(): array
+    private function exposed(array $config): array
     {
-        $root = $this->appRoot();
-        $config = $root . '/config/http.php';
-        if (!is_file($config)) {
-            return [];
-        }
-
-        /** @var array{expose?: list<string>} $declarado */
-        $declarado = require $config;
-        $nombres = $declarado['expose'] ?? [];
+        $nombres = $config['expose'] ?? [];
         if ($nombres === []) {
             return [];
         }
+        $root = $this->appRoot();
 
         /** @var list<class-string> $declarados */
         $declarados = require $root . '/config/plugins.php';
