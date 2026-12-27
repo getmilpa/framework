@@ -1,6 +1,22 @@
 # Changelog
 
 
+## [0.66.0](https://github.com/getmilpa/framework/compare/v0.65.2...v0.66.0) (2026-12-27)
+
+
+### Features
+
+* **home:** inline-free welcome page, first-contact docs, design 404 polish, and verified floors ([d3f8883](https://github.com/getmilpa/framework/commit/d3f8883c1d174cdadd72820bd1da5a22625e689e))
+* **home:** serve the welcome page without inline code ([a1f8d68](https://github.com/getmilpa/framework/commit/a1f8d6832d9f09c3df2d50d5c1b49152f42ee257))
+
+
+### Bug Fixes
+
+* **design:** say what is missing and serve each design file as its type ([9d65c15](https://github.com/getmilpa/framework/commit/9d65c15e69e4af5b0450545a972b327bc5d3bc49))
+* **home:** build the welcome page only when it is asked for ([9e0ed30](https://github.com/getmilpa/framework/commit/9e0ed30e168b4fe4099f0cce20b2e10e1c48871c))
+* **home:** resolve welcome page controllers lazily so non-home requests stay within boot budget ([d33fdb1](https://github.com/getmilpa/framework/commit/d33fdb1b2953f80fdceb50e7161e886b6d37eb88))
+* **home:** serve the files of the welcome page only as their type ([8719a12](https://github.com/getmilpa/framework/commit/8719a12ed623fb5f31fc701ad28e94c8768465e6))
+
 ## [0.65.2](https://github.com/getmilpa/framework/compare/v0.65.1...v0.65.2) (2026-12-27)
 
 
