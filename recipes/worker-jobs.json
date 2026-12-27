@@ -1,5 +1,5 @@
 {
-    "$comment": "Governed Starter Recipe: Crash-safe background jobs with commit-before-ack idempotency, exponential retries, dead-letter queue (jobs:status/work/dlq:list/dlq:retry), SQL storage, and redacted telemetry. Inspect free with `php bin/coa recipe:plan --recipe=worker-jobs` or apply with `php bin/coa recipe:apply --recipe=worker-jobs --sign`.",
+    "$comment": "Governed Starter Recipe: Crash-safe background jobs with commit-before-ack idempotency, exponential retries, dead-letter queue (jobs:status/work/dlq:list/dlq:retry), SQL storage, and redacted telemetry. `php bin/coa recipe:plan --recipe=worker-jobs` says what it needs, free, and prints the signed command that applies it.",
     "foundation": {
         "domain": "Idempotent background job worker",
         "objective": "Process versioned background jobs in bounded supervisor steps with commit-before-ack idempotency, dead-letter recovery, and correlated telemetry",

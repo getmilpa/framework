@@ -6,7 +6,8 @@ its agent can reach, can undo every change it adopts, and keeps a record of what
 measured.
 
 Every command below runs from the house's root. A command that changes something lasting needs
-`--sign`. Step 3 explains why and how.
+`--sign`. Step 3 explains why and how. From step 5 on you also need `bwrap`, which is Linux only:
+step 5 says what it is and what happens without it.
 
 ## 1. Operations: everything is one
 
@@ -74,6 +75,42 @@ php bin/coa capabilities:enable milpa/devtools --sign
 the package brings in `config/operations.php` and `config/plugins.php`. A bare `composer require` only
 does the first, so the house holds the code and does not offer it. Read those two files in a diff:
 they are the record of what this house runs.
+
+### bwrap: a package is tried before it is installed
+
+Before it installs anything, `capabilities:enable` boots the house with the new package inside
+**bubblewrap** (`bwrap`): no network, the machine read-only, your `.env` and keyring hidden. The trials
+of step 8 use it too. Install it (`sudo apt install bubblewrap`, `sudo dnf install bubblewrap` or
+`sudo pacman -S bubblewrap`) and check that this machine lets it work:
+
+```bash
+bwrap --unshare-user --unshare-net --unshare-pid --ro-bind / / true && echo "can confine"
+```
+
+If that does not print `can confine`, enabling a capability is refused and nothing is written. That is
+the case in a container with Docker's default profile, and always on **macOS**, where `bwrap` does not
+exist: use a Linux virtual machine or container there. The README says what still works without it, and
+how a person accepts the risk by name.
+
+### A recipe: steps 4 to 6 in one
+
+If the house is still unfounded, a **recipe** founds it, enables what it needs and scaffolds the first
+plugin. Looking is free, and needs neither a key nor `bwrap`:
+
+```bash
+php bin/coa recipe:list
+php bin/coa recipe:plan --recipe=notes
+```
+
+The plan's last line, `next`, is the command that applies it. It needs your key (step 3), `bwrap` and
+the network:
+
+```bash
+php bin/coa recipe:apply --recipe=notes --plan=<digest> --sign
+```
+
+If you founded the house in step 4 on another domain, the plan answers `foundation_incompatible`: go on
+by hand, or try the recipe in a house of its own.
 
 ### Connect an external MCP client
 
@@ -315,7 +352,9 @@ house has already verified a session's work, `continue` says so and answers with
 ## 8. Trials: the agent works on a copy
 
 The agent's changes do not land in the house directly. Each one runs in a **trial**, a disposable copy
-of the house (`sandbox` is the operations' prefix). The house adopts a trial only through
+of the house (`sandbox` is the operations' prefix), confined by `bwrap` (step 5). Without `bwrap` there is
+no copy: a change you allow runs in the house itself, unless you set `agent.requireConfinement` to `true`,
+which refuses it. The house adopts a trial only through
 **promotion**. A run that scaffolds ends leaving its trial open: you adopt it, or the agent asks to
 (step 7). You act on trials yourself, and the three commands that change something are signed:
 

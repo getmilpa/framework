@@ -1,5 +1,5 @@
 {
-    "$comment": "Governed Starter Recipe: Scoped JSON API with transactional SQL migrations (db:status/migrate/rollback), Bearer scope auth, and native OpenAPI 3.1 (openapi:export/check). Inspect free with `php bin/coa recipe:plan --recipe=api-sql-auth` or apply with `php bin/coa recipe:apply --recipe=api-sql-auth --sign`.",
+    "$comment": "Governed Starter Recipe: Scoped JSON API with transactional SQL migrations (db:status/migrate/rollback), Bearer scope auth, and native OpenAPI 3.1 (openapi:export/check). `php bin/coa recipe:plan --recipe=api-sql-auth` says what it needs, free, and prints the signed command that applies it.",
     "foundation": {
         "domain": "Scoped SQL JSON API",
         "objective": "Expose authenticated domain operations backed by versioned SQL migrations and drift-checked OpenAPI 3.1 contracts",

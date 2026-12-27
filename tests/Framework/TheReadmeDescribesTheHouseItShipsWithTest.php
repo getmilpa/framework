@@ -66,6 +66,47 @@ final class TheReadmeDescribesTheHouseItShipsWithTest extends TestCase
         }
     }
 
+    /**
+     * Applied without its plan, a recipe needs the session store of `milpa/agent`, and unsigned it is refused: in
+     * a new house, only `--plan=<digest> --sign` runs.
+     */
+    public function testEveryRecipeIsShownTheWayANewHouseCanApplyIt(): void
+    {
+        $shown = [];
+        foreach (['README.md', 'GUIDE.md', ...array_map(static fn (string $path): string => 'recipes/' . basename($path), glob(self::ROOT . '/recipes/*.json') ?: [])] as $document) {
+            preg_match_all('/php bin\/coa recipe:apply[^`\n]*/', (string) @file_get_contents(self::ROOT . '/' . $document), $found);
+            foreach ($found[0] as $command) {
+                $shown[] = [$document, $command];
+            }
+        }
+        if ($shown === []) {
+            self::markTestSkipped('no document of this house shows how to apply a recipe');
+        }
+
+        foreach ($shown as [$document, $command]) {
+            self::assertMatchesRegularExpression('/ --plan=\S+ --sign\b/', $command, "{$document} shows «{$command}», which a new house refuses");
+        }
+    }
+
+    /** Enabling a capability boots it confined first: a reader who has no `bwrap` learns it here and not from the refusal. */
+    public function testWhoeverIsToldToEnableACapabilityIsToldAboutBwrap(): void
+    {
+        $told = 0;
+        foreach (['README.md', 'GUIDE.md'] as $document) {
+            $text = (string) @file_get_contents(self::ROOT . '/' . $document);
+            if (!str_contains($text, 'capabilities:enable')) {
+                continue;
+            }
+            ++$told;
+            foreach (['bwrap', 'install bubblewrap', 'macOS'] as $word) {
+                self::assertStringContainsString($word, $text, "{$document} says `capabilities:enable` and never «{$word}»");
+            }
+        }
+        if ($told === 0) {
+            self::markTestSkipped('no document of this house enables a capability');
+        }
+    }
+
     /** Without a router, the built-in server of PHP 8.3 answers 404 for `/design/milpa-tokens.css`, which is a route and not a file. */
     public function testEveryServerExampleHandsItsRequestsToAScript(): void
     {

@@ -21,6 +21,8 @@ cd my-app
 php bin/coa
 ```
 
+It needs PHP 8.3 or newer with the `sodium` extension; [What the machine needs](#what-the-machine-needs) has the rest.
+
 To see it in a browser, start the server and open `http://localhost:8000/`:
 
 ```bash
@@ -40,6 +42,19 @@ php bin/coa capabilities:enable milpa/mcp-server --sign
 
 New to the words? **[GUIDE.md](GUIDE.md)** takes a new house to a steady one, one command per step, naming
 operations, signing, the constitution, capabilities, trials, seats and grants in the order you meet them.
+
+## What the machine needs
+
+| | what for | without it |
+|---|---|---|
+| PHP 8.3 or newer, with `sodium` | installing and running the house | Composer does not install it |
+| Composer | creating the house, and every capability you enable later | there is no house |
+| `gpg` with a key that can sign | every command with `--sign` ([Your key](#your-key)) | you can read and preview, and change nothing |
+| `bwrap`, on Linux | trying a change confined before it lands ([bubblewrap](#bubblewrap-what-confines-a-change)) | no capability is enabled, and no recipe finishes |
+
+Check `sodium` before you create the house: `php -m | grep sodium` prints its name. When it is missing, Composer names
+`ext-sodium` and stops. It may also fall back to an older release and stop halfway, which leaves a folder with no
+`vendor/`: enable the extension, delete that folder and create the house again.
 
 ## What `coa` is
 
@@ -204,6 +219,61 @@ mkdir -m 700 "$HOME/.gnupg-resident"
 GNUPGHOME="$HOME/.gnupg-resident" gpg --batch --passphrase '' --quick-gen-key 'resident <resident@localhost>' ed25519 sign never
 GNUPGHOME="$HOME/.gnupg-resident" php bin/coa identity:accept --invite=… --sign   # the line the panel shows when you give it a seat
 ```
+
+## bubblewrap: what confines a change
+
+`capabilities:enable` boots the house with the new package **before** installing it, and the agent works on a copy of
+the house. Both run what nobody has reviewed yet, so both run inside [bubblewrap](https://github.com/containers/bubblewrap)
+(`bwrap`), a small Linux tool that starts a process in namespaces of its own: no network, the machine mounted read-only,
+and your `.env` and your keyring out of its sight.
+
+```bash
+sudo apt install bubblewrap      # Debian, Ubuntu
+sudo dnf install bubblewrap      # Fedora
+sudo pacman -S bubblewrap        # Arch
+apk add bubblewrap               # Alpine
+```
+
+Installed is not enough: the system has to let it make a namespace. This prints `can confine` when it does:
+
+```bash
+bwrap --unshare-user --unshare-net --unshare-pid --ro-bind / / true && echo "can confine"
+```
+
+Docker's default seccomp profile refuses it, and so do hosts that restrict unprivileged user namespaces. In a container,
+`--security-opt seccomp=unconfined` lets it through; that also loosens the container itself, so decide it knowingly.
+
+**Without it**, reading, previewing and founding work as usual, and the rest says so instead of pretending:
+
+- `capabilities:enable`, `coa update` and `coa repair` refuse before writing anything. A person can accept an unconfined
+  boot by naming the risk, `--accept-unconfined="<the risk you accept>"`, and only on the console.
+- A recipe founds the house and stops at its first capability. Where `bwrap` works, plan it again: it goes on from there.
+- The agent has no copy to work on: a change it asks for runs, once allowed, in the house itself. To refuse those
+  changes instead, run `php bin/coa config:set agent.requireConfinement true --sign`.
+
+**On macOS there is no `bwrap`**, and the house has no other way to confine there: everything under «without it» applies.
+Run the house in a Linux virtual machine or container that can make a namespace. Milpa has not been measured on a Mac.
+
+## Recipes
+
+A recipe is a file in `recipes/` that founds a new house on a domain, enables the capabilities it needs and scaffolds its
+first plugin. Listing and planning are free: they write nothing and need no key.
+
+```bash
+php bin/coa recipe:list
+php bin/coa recipe:plan --recipe=notes
+```
+
+The plan ends with the command that applies it, `next`. Copy it whole: the digest ties your signature to that exact plan.
+
+```bash
+php bin/coa recipe:apply --recipe=notes --plan=<digest> --sign
+```
+
+Applying needs a [key that can sign](#your-key), [bubblewrap](#bubblewrap-what-confines-a-change) and the network, for
+Composer. It also needs a house that is not founded yet, or founded on that same recipe: on another domain, the plan
+answers `foundation_incompatible`. Without `--plan` the recipe runs step by step and pauses for your consent, and those
+pauses are kept by `milpa/agent`, which a new house does not have.
 
 ## Two screens
 
