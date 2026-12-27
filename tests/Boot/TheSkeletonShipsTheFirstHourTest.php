@@ -19,6 +19,7 @@ use Milpa\AppRuntime\Support\Capabilities;
 use Milpa\AppRuntime\Support\Operations;
 use Milpa\Command\Operation;
 use Milpa\Runtime\Kernel;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -30,6 +31,9 @@ use PHPUnit\Framework\TestCase;
  */
 final class TheSkeletonShipsTheFirstHourTest extends TestCase
 {
+    /** The ones the skeleton ships: whoever owns the house may add others, and those are not judged here. */
+    private const array SHIPPED = ['notes', 'api-sql-auth', 'web-forms-live', 'saas-multitenant', 'worker-jobs'];
+
     private string $root;
 
     protected function setUp(): void
@@ -39,17 +43,10 @@ final class TheSkeletonShipsTheFirstHourTest extends TestCase
 
     public function testTheShippedRecipeIsOneTheAppCanApply(): void
     {
-        $expectedRecipes = [
-            'notes',
-            'api-sql-auth',
-            'web-forms-live',
-            'saas-multitenant',
-            'worker-jobs',
-        ];
         $known = array_keys(Capabilities::knownOptIns());
         $operations = $this->operations();
 
-        foreach ($expectedRecipes as $name) {
+        foreach (self::SHIPPED as $name) {
             $file = $this->root . '/recipes/' . $name . '.json';
             $this->assertFileExists($file);
             $decl = json_decode((string) file_get_contents($file), true, 512, \JSON_THROW_ON_ERROR);
@@ -89,14 +86,29 @@ final class TheSkeletonShipsTheFirstHourTest extends TestCase
         }
     }
 
-    /** The recipe of the first hour ends with something to open: its plugin is made, and then registered. */
-    public function testTheRecipeOfTheFirstHourRegistersWhatItMakes(): void
+    /**
+     * A plugin that is made and not registered does not boot: its routes are a 404 and its operations are not offered.
+     * It goes last, because a later step can be the one that makes the plugin or gives it something to offer.
+     */
+    #[DataProvider('shippedRecipes')]
+    public function testAShippedRecipeEndsByRegisteringThePluginItMakes(string $name): void
     {
-        $recipe = json_decode((string) file_get_contents($this->root . '/recipes/notes.json'), true, 512, \JSON_THROW_ON_ERROR);
+        $recipe = json_decode((string) file_get_contents($this->root . '/recipes/' . $name . '.json'), true, 512, \JSON_THROW_ON_ERROR);
         self::assertIsArray($recipe);
+        $work = $recipe['work'];
+        self::assertIsArray($work);
+        $made = array_values(array_unique(array_column(array_column($work, 'args'), 'plugin')));
 
-        self::assertSame(['make', 'plugins.register'], array_column($recipe['work'], 'op'));
-        self::assertSame(['name' => 'Notes'], $recipe['work'][1]['args']);
+        self::assertCount(1, $made, "recipe «{$name}» makes more than one plugin, and this test looks at one");
+        self::assertSame(['op' => 'plugins.register', 'args' => ['name' => $made[0]]], end($work));
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function shippedRecipes(): iterable
+    {
+        foreach (self::SHIPPED as $name) {
+            yield $name => [$name];
+        }
     }
 
     public function testTheSkeletonOffersRecipeApplyAndNothingItDidNotOptInto(): void

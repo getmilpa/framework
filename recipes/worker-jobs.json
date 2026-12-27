@@ -45,6 +45,12 @@
                 "operation": "notifications:enqueue",
                 "fields": "recipient:string, subject:string"
             }
+        },
+        {
+            "op": "plugins.register",
+            "args": {
+                "name": "Notifications"
+            }
         }
     ]
 }

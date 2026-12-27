@@ -50,6 +50,12 @@
                 "entity": "Workspace",
                 "fields": "slug:string, name:string"
             }
+        },
+        {
+            "op": "plugins.register",
+            "args": {
+                "name": "Workspaces"
+            }
         }
     ]
 }

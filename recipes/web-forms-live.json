@@ -37,6 +37,12 @@
                 "entity": "Inquiry",
                 "fields": "name:string, email:string, message:string"
             }
+        },
+        {
+            "op": "plugins.register",
+            "args": {
+                "name": "Contacts"
+            }
         }
     ]
 }

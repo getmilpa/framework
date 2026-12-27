@@ -45,6 +45,12 @@
                 "operation": "items:create",
                 "fields": "name:string, price_cents:int"
             }
+        },
+        {
+            "op": "plugins.register",
+            "args": {
+                "name": "Catalog"
+            }
         }
     ]
 }
