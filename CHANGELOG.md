@@ -1,6 +1,14 @@
 # Changelog
 
 
+## [0.65.2](https://github.com/getmilpa/framework/compare/v0.65.1...v0.65.2) (2026-12-27)
+
+
+### Bug Fixes
+
+* **install:** refuse a machine without sodium before writing the house ([4533c7b](https://github.com/getmilpa/framework/commit/4533c7bc0450e51875afec4081dc1e2518b11d9f))
+* **welcome:** show a recipe command that runs in a new house ([000177e](https://github.com/getmilpa/framework/commit/000177e19c7b8c9dc7e3952bc2c173fccece8cc8))
+
 ## [0.65.1](https://github.com/getmilpa/framework/compare/v0.65.0...v0.65.1) (2026-12-27)
 
 
