@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace App\Plugins\HelloPlugin\Controllers;
 
+use App\Plugins\HelloPlugin\HelloPlugin;
 use Milpa\AppRuntime\Web\ThemeStore;
 use Milpa\Http\Routing\RouteResult;
 use Milpa\Live\Assets\ComponentAssetOrchestrator;
@@ -33,15 +34,21 @@ use Psr\Http\Message\ServerRequestInterface;
  */
 final class HomeAssetsController
 {
-    public const string PREFIX = '/welcome';
+    public const string PREFIX = HelloPlugin::WELCOME_PREFIX;
 
     private const string LAYOUT = 'home.css';
 
     private const string THEME = 'theme.css';
 
-    /** @param ThemeStore|null $themeStore the house's theme; null when the page keeps the design system's own */
-    public function __construct(private readonly ?ThemeStore $themeStore = null)
+    private readonly ?ThemeStore $themeStore;
+
+    /**
+     * @param ThemeStore|null  $themeStore the house's theme; null when the page keeps the design system's own
+     * @param HelloPlugin|null $plugin     who knows it when the container builds this, and nobody handed one
+     */
+    public function __construct(?ThemeStore $themeStore = null, ?HelloPlugin $plugin = null)
     {
+        $this->themeStore = $themeStore ?? $plugin?->themeStore();
     }
 
     /** The theme somebody saved, or null when nobody did. */
