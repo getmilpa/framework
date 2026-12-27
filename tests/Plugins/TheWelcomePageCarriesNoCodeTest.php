@@ -67,6 +67,7 @@ final class TheWelcomePageCarriesNoCodeTest extends TestCase
             self::assertSame(200, $response->getStatusCode(), $url);
             self::assertStringStartsWith(str_contains($url, '.js') ? 'application/javascript' : 'text/css', $response->getHeaderLine('Content-Type'), $url);
             self::assertSame(self::KEPT, $response->getHeaderLine('Cache-Control'), $url);
+            self::assertSame('nosniff', $response->getHeaderLine('X-Content-Type-Options'), $url);
             self::assertNotSame('', trim((string) $response->getBody()), $url);
         }
     }
@@ -85,7 +86,8 @@ final class TheWelcomePageCarriesNoCodeTest extends TestCase
     public function testNothingElseIsServed(): void
     {
         foreach (['', 'home', 'HomeController.php', '../home.css', '..%2Fhome.css', 'code-block.000000000000.js'] as $name) {
-            self::assertSame(404, $this->ask(HomeAssetsController::PREFIX . '/' . $name)->getStatusCode(), $name);
+            $response = $this->ask(HomeAssetsController::PREFIX . '/' . $name);
+            self::assertSame([404, 'nosniff'], [$response->getStatusCode(), $response->getHeaderLine('X-Content-Type-Options')], $name);
         }
         self::assertSame(404, (new HomeAssetsController())->file($this->request(HomeAssetsController::PREFIX . '/theme.css'))->getStatusCode(), 'no theme');
         self::assertSame(404, (new HomeAssetsController())->file(new ServerRequest('GET', '/welcome/home.css'))->getStatusCode(), 'no route');

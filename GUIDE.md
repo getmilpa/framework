@@ -657,8 +657,10 @@ unpacked from it. It exits 0 only when the new release
 answered every check. Otherwise `rolledBackSteps` says that `current` is where it was.
 
 There are three profiles: `StudentFreeOci` for a free cloud machine, `VpsCaddy` for one server, and
-`DedicatedCanary` for a host with a canary slot. A profile picks the template and names the checks it
-expects. `apply` runs the checks you pass and only insists on there being one, so write the ones it names.
+`DedicatedCanary` for a host with a canary slot. The first two serve the path you give `plan`, so they
+take `$site . '/current'`; `DedicatedCanary` adds `/current` itself, so give it `$site`. A profile picks
+the template and names the checks it expects. `apply` runs the checks you pass and only insists on there
+being one, so write the ones it names.
 
 Two things are yours to add:
 

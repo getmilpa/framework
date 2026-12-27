@@ -83,7 +83,7 @@ final class HomeAssetsController
         $component = self::components()->files()[$name] ?? null;
 
         return $component === null
-            ? new Response(404, ['Content-Type' => 'text/plain; charset=utf-8'], 'the welcome page has no such file')
+            ? new Response(404, ['Content-Type' => 'text/plain; charset=utf-8', 'X-Content-Type-Options' => 'nosniff'], 'the welcome page has no such file')
             : self::answer($component['type'], $component['body'], true);
     }
 
@@ -115,6 +115,7 @@ final class HomeAssetsController
     {
         return new Response(200, [
             'Content-Type' => $type,
+            'X-Content-Type-Options' => 'nosniff',
             'Cache-Control' => $kept ? 'public, max-age=31536000, immutable' : 'no-cache',
         ], $body);
     }
