@@ -1,0 +1,59 @@
+name: Feature or architecture proposal
+description: Propose a new capability or architectural change before opening any code PR.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Milpa follows an **Issue-first** workflow so architectural direction is agreed before code is written.
+        Every proposal is triaged into one of three outcomes: `feature:plugin` (best built as an opt-in plugin/package outside core), `feature:adr` (accepted into core design via an ADR before code PRs), or `wontfix` (conflicts with an existing architectural principle).
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: 1. What real-world pain in a Milpa house does this solve?
+      description: Describe the concrete workflow, failure mode, or limitation you hit while building an application on Milpa.
+      placeholder: "While building an app with milpa/framework, I needed to..."
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: 2. Which of the 7 Milpa areas does this touch?
+      description: Select the primary area affected by this proposal.
+      options:
+        - "Core, Boot & Commands (core, container, runtime, command, console, events, plugin)"
+        - "HTTP, API & Web Security (http, web-security, webhooks, http-egress, roadrunner, openapi)"
+        - "Data, Identity & Domain (data, sql, auth, auth-webauthn, jobs, idempotency, state-machine)"
+        - "UI, Live, Forms & Design (live, live-web, live-tui, forms, admin, milpa-design, desktop)"
+        - "Agent, Resident & MCP (app-runtime, agent, agent-workspace, mcp-server, ai-gateway, ops)"
+        - "DX, First Contact & Quality (framework, devtools, recipes, testing, phpstan-rules, academy)"
+        - "CI, Governance & Tooling (workflows, gates, governance)"
+    validations:
+      required: true
+
+  - type: textarea
+    id: why_not_plugin
+    attributes:
+      label: 3. Why can't this live as an external plugin or opt-in package?
+      description: Milpa keeps its core minimal and composable. Explain which missing contract or seam prevents implementing this as a standalone plugin.
+      placeholder: "A standalone plugin cannot do this today because..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Proposed executable acceptance criteria (optional)
+      description: What deterministic test, command, or contract check would prove this capability works?
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: acknowledgement
+    attributes:
+      label: Issue-first workflow acknowledgement
+      options:
+        - label: I understand that unsolicited code PRs for features are not reviewed until this issue receives the `feature:adr` label from a maintainer.
+          required: true

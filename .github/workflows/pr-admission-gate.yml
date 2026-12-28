@@ -1,0 +1,186 @@
+# Apache-2.0 · (c) Rodrigo Vicente - TeamX Agency
+#
+# Deterministic Issue-first PR admission gate. Runs read-only under `pull_request` (never
+# `pull_request_target`, zero secrets, zero LLM calls, SHA-pinned action) so external code PRs
+# must reference an open maintainer-accepted issue (`bug:accepted` or `feature:adr`), while
+# docs/typo PRs and added failing-test reproducer PRs under `tests/` (linked to an open issue)
+# pass immediately without prior approval.
+name: PR admission gate
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize, ready_for_review]
+
+permissions:
+  issues: read
+  pull-requests: read
+
+concurrency:
+  group: pr-admission-gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  issue-first:
+    name: Issue-first admission check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Enforce Issue-first PR policy
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        with:
+          script: |
+            const pr = context.payload.pull_request;
+            if (!pr) {
+              core.setFailed('Missing pull_request payload.');
+              return;
+            }
+
+            const maintainerRoles = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
+            const trustedBots = new Set(['release-please[bot]', 'dependabot[bot]', 'renovate[bot]']);
+            const login = pr.user?.login ?? '';
+            const isTrustedBot = pr.user?.type === 'Bot' && trustedBots.has(login);
+            const isSameRepoBranch =
+              pr.head?.repo?.id !== undefined &&
+              pr.head.repo.id === pr.base?.repo?.id;
+
+            if (maintainerRoles.has(pr.author_association) || isTrustedBot || isSameRepoBranch) {
+              const reason = isSameRepoBranch ? 'same-repo branch (write access)' : (pr.author_association || 'bot');
+              core.info(`Admitted: ${login} (${reason}) is exempt from external Issue-first gating.`);
+              return;
+            }
+
+            const files = await github.paginate(github.rest.pulls.listFiles, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: pr.number,
+              per_page: 100,
+            });
+
+            if (files.length === 0) {
+              core.setFailed('Pull request contains no changed files.');
+              return;
+            }
+
+            // GitHub's pulls.listFiles hard-caps at 3,000 files. Only enable fast-paths when the listing is complete.
+            const listingComplete =
+              typeof pr.changed_files === 'number' &&
+              files.length === pr.changed_files &&
+              files.length < 3000;
+
+            const touchedPaths = files.flatMap((f) =>
+              f.previous_filename ? [f.filename, f.previous_filename] : [f.filename]
+            );
+
+            const protectedDocs = new Set([
+              'security.md',
+              'code_of_conduct.md',
+              'changelog.md',
+              'agents.md',
+              'claude.md',
+            ]);
+            const isSafeDocPath = (p) => {
+              if (!p || /[\x00-\x1f]/.test(p) || /(?:^|\/)\./.test(p)) {
+                return false;
+              }
+              const base = p.split('/').pop().toLowerCase();
+              if (protectedDocs.has(base)) {
+                return false;
+              }
+              return /(?:^|\/)[^/.][^/]*\.md$/i.test(p) || p === 'LICENSE' || p === 'NOTICE';
+            };
+
+            if (listingComplete && touchedPaths.every(isSafeDocPath)) {
+              core.info(`Admitted: documentation-only PR (${files.length} file(s)).`);
+              return;
+            }
+
+            const isAddedTestRepro =
+              listingComplete &&
+              files.every(
+                (f) =>
+                  f.status === 'added' &&
+                  !f.previous_filename &&
+                  /^tests\/(?:[^/.][^/]*\/)*[^/.][^/]*Test\.php$/.test(f.filename)
+              );
+
+            // Strip HTML comments and fenced code blocks so template placeholders or hidden comments never match.
+            const strippedBody = (pr.body ?? '')
+              .replace(/```[\s\S]*?```/g, ' ')
+              .replace(/~~~[\s\S]*?~~~/g, ' ')
+              .replace(/<!--[\s\S]*?-->/g, ' ');
+
+            const ownerRepo = `${context.repo.owner}/${context.repo.repo}`.toLowerCase();
+            const linkPattern =
+              /(?:^|[\s(])(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|refs?|issue):?\s+(?:([a-z0-9_.-]+\/[a-z0-9_.-]+)#(\d{1,9})|#(\d{1,9})|https:\/\/github\.com\/([a-z0-9_.-]+\/[a-z0-9_.-]+)\/issues\/(\d{1,9}))\b/gi;
+
+            const linkedNumbers = [];
+            let match;
+            while ((match = linkPattern.exec(strippedBody)) !== null) {
+              const explicitRepo = (match[1] ?? match[4] ?? '').toLowerCase();
+              if (explicitRepo && explicitRepo !== ownerRepo) {
+                continue;
+              }
+              const num = Number(match[2] ?? match[3] ?? match[5]);
+              if (Number.isSafeInteger(num) && num > 0 && num !== pr.number && !linkedNumbers.includes(num)) {
+                linkedNumbers.push(num);
+              }
+              if (linkedNumbers.length >= 10) {
+                break;
+              }
+            }
+
+            const acceptedLabels = new Set(['bug:accepted', 'feature:adr']);
+            const sanitizeLabel = (name) => String(name).replace(/[^a-z0-9:._ -]/gi, '');
+            const checked = [];
+
+            for (const issueNumber of linkedNumbers) {
+              try {
+                const { data: issue } = await github.rest.issues.get({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: issueNumber,
+                });
+                if (issue.pull_request) {
+                  checked.push(`#${issueNumber} (pull request, not an issue)`);
+                  continue;
+                }
+                const rawLabels = (issue.labels ?? []).map((l) => (typeof l === 'string' ? l : l.name ?? ''));
+                const lowerLabels = rawLabels.map((l) => l.toLowerCase());
+                const matchedLabel = lowerLabels.find((l) => acceptedLabels.has(l));
+
+                if (issue.state === 'open' && isAddedTestRepro) {
+                  core.info(`Admitted: added test-only reproducer PR linked to open issue #${issueNumber}.`);
+                  return;
+                }
+                if (issue.state === 'open' && matchedLabel) {
+                  core.info(`Admitted: linked open issue #${issueNumber} carries maintainer label "${matchedLabel}".`);
+                  return;
+                }
+                const safeLabels = rawLabels.map(sanitizeLabel).filter(Boolean).join(', ');
+                checked.push(`#${issueNumber} (state=${sanitizeLabel(issue.state)}, labels=[${safeLabels}])`);
+              } catch (error) {
+                core.warning(`Failed to look up issue #${issueNumber}: ${error.message}`);
+                const reason = error.status ? `HTTP ${error.status}` : 'API error';
+                checked.push(`#${issueNumber} (lookup failed: ${reason})`);
+              }
+            }
+
+            const requirementLine = isAddedTestRepro
+              ? 'Added test-only reproducer PRs under `tests/*Test.php` only need a link to an **open** bug issue (for example `Refs #123` or `Closes #123`).'
+              : 'External code PRs require a link to an **open** issue labeled `bug:accepted` or `feature:adr` by a maintainer (for example `Closes #123` in the PR body).';
+
+            await core.summary
+              .addHeading('Issue-first PR admission check')
+              .addRaw(
+                'Milpa uses an **Issue-first** workflow so architectural direction and clean-install reproducers are agreed before code review.\n\n' +
+                '- **Docs/typo PRs** (`*.md`, `LICENSE`, `NOTICE`, excluding governance/agent docs): admitted without prior issue approval.\n' +
+                '- **Added test-only reproducers** (`tests/*Test.php`, new files only): admitted when linked to an open bug issue.\n' +
+                `- **Required next step**: ${requirementLine}\n\n` +
+                (checked.length > 0
+                  ? `Checked references: ${checked.join('; ')}.\n`
+                  : 'No linked issue reference (`Closes #<number>`) was found in the PR description.\n') +
+                '\nSee `CONTRIBUTING.md` for the full policy.'
+              )
+              .write();
+
+            core.setFailed(requirementLine);
