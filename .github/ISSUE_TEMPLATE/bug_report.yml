@@ -1,12 +1,30 @@
 name: Bug report (reproducible on clean install)
-description: Report a defect backed by a minimal clean-install reproducer.
+description: Report a defect in any Milpa package backed by a minimal clean-install reproducer.
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        Milpa treats every bug report as a falsifiable engineering claim.
-        Please provide a **minimal clean-install reproducer** (`composer create-project milpa/framework ...`) so maintainers can verify the failure deterministically. Reports based solely on static inspection without a runnable reproduction may be closed.
+        `getmilpa/framework` is the single public intake door for Milpa bug reports.
+        Milpa treats every bug report as a falsifiable engineering claim: please provide a **minimal clean-install reproducer** (`composer create-project milpa/framework ...`) so an Area Guardian can verify the failure deterministically.
+        Reports missing a runnable reproduction are labeled `needs-repro` and automatically close after 14 days of inactivity.
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Milpa area affected
+      description: Pick the area closest to where the failure occurs.
+      options:
+        - "Core, Boot & Commands (core, container, runtime, command, console, events, plugin)"
+        - "HTTP, API & Web Security (http, web-security, webhooks, http-egress, roadrunner, openapi)"
+        - "Data, Identity & Domain (data, sql, auth, auth-webauthn, jobs, idempotency, state-machine)"
+        - "UI, Live, Forms & Design (live, live-web, live-tui, forms, admin, milpa-design, desktop)"
+        - "Agent, Resident & MCP (app-runtime, agent, agent-workspace, mcp-server, ai-gateway, ops)"
+        - "DX, First Contact & Quality (framework, devtools, recipes, testing, phpstan-rules, academy)"
+        - "CI, Governance & Tooling (workflows, gates, governance)"
+        - "Not sure yet"
+    validations:
+      required: true
 
   - type: input
     id: versions

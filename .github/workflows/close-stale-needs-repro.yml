@@ -1,0 +1,121 @@
+# Apache-2.0 · (c) Rodrigo Vicente - TeamX Agency
+#
+# Deterministically closes open issues labeled `needs-repro` after 14 days of inactivity
+# (excluding maintainer-accepted issues) so unverified reports never pile up. Zero LLM calls;
+# actions pinned by full commit SHA.
+name: Close stale needs-repro issues
+
+on:
+  schedule:
+    - cron: '17 14 * * *'
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+concurrency:
+  group: close-stale-needs-repro
+
+jobs:
+  close-stale-needs-repro:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Close issues awaiting clean-install reproducer after 14 days
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        with:
+          script: |
+            const cutoffDate = new Date();
+            cutoffDate.setUTCDate(cutoffDate.getUTCDate() - 14);
+            const cutoff = cutoffDate.toISOString().split('T')[0];
+            const cutoffMs = Date.parse(`${cutoff}T00:00:00Z`);
+
+            const closeComment =
+              'Closing this issue automatically because it has been labeled `needs-repro` for 14 days without a minimal clean-install reproducer. ' +
+              'If you can reproduce the failure starting from a fresh `composer create-project milpa/framework` install, ' +
+              'please open a new bug report with the exact commands and failing output.';
+
+            const protectedLabels = new Set(['bug:accepted', 'feature:adr']);
+            const query = `repo:${context.repo.owner}/${context.repo.repo} is:issue is:open label:needs-repro -label:"bug:accepted" -label:"feature:adr" updated:<${cutoff}`;
+            const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+            const maxPerRun = 50;
+            const maxFailures = 10;
+            const processed = new Set();
+            let totalClosed = 0;
+            let totalFailed = 0;
+            let page = 1;
+
+            while (totalClosed < maxPerRun && totalFailed < maxFailures && page <= 10) {
+              const { data } = await github.rest.search.issuesAndPullRequests({
+                q: query,
+                sort: 'updated',
+                order: 'asc',
+                per_page: 100,
+                page,
+              });
+
+              const fresh = data.items.filter((item) => !processed.has(item.number));
+              if (fresh.length === 0) {
+                break;
+              }
+
+              for (const item of fresh) {
+                if (totalClosed >= maxPerRun || totalFailed >= maxFailures) {
+                  break;
+                }
+                processed.add(item.number);
+                try {
+                  const { data: issue } = await github.rest.issues.get({
+                    owner: context.repo.owner,
+                    repo: context.repo.repo,
+                    issue_number: item.number,
+                  });
+                  if (issue.pull_request || issue.state !== 'open') {
+                    continue;
+                  }
+                  const updatedMs = issue.updated_at ? Date.parse(issue.updated_at) : Number.NaN;
+                  if (Number.isNaN(updatedMs) || updatedMs >= cutoffMs) {
+                    continue;
+                  }
+                  const labels = (issue.labels ?? []).map((l) => (typeof l === 'string' ? l : l.name ?? '').toLowerCase());
+                  if (!labels.includes('needs-repro') || labels.some((l) => protectedLabels.has(l))) {
+                    continue;
+                  }
+
+                  // Close first so a transient comment failure never leaves an open issue with duplicate comments.
+                  await github.rest.issues.update({
+                    owner: context.repo.owner,
+                    repo: context.repo.repo,
+                    issue_number: issue.number,
+                    state: 'closed',
+                    state_reason: 'not_planned',
+                  });
+                  totalClosed++;
+
+                  try {
+                    await github.rest.issues.createComment({
+                      owner: context.repo.owner,
+                      repo: context.repo.repo,
+                      issue_number: issue.number,
+                      body: closeComment,
+                    });
+                  } catch (commentError) {
+                    core.warning(`Closed issue #${issue.number} but failed to post comment: ${commentError.message}`);
+                  }
+                } catch (error) {
+                  totalFailed++;
+                  core.warning(`Failed to close stale needs-repro issue #${item.number}: ${error.message}`);
+                }
+                await sleep(2000);
+              }
+
+              if (data.items.length < 100) {
+                break;
+              }
+              page++;
+            }
+
+            core.info(`Closed ${totalClosed} stale needs-repro issue(s) inactive before ${cutoff} (${totalFailed} failed).`);
+            if (totalFailed >= maxFailures || (totalFailed > 0 && totalClosed === 0)) {
+              core.setFailed(`Encountered ${totalFailed} failure(s) while closing stale needs-repro issues.`);
+            }
