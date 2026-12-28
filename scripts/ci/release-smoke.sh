@@ -213,11 +213,12 @@ fi
                   exit(2);
               }
               echo "CANDIDATE_VERIFIED_IN_BASE=$pkg@$got\n";
+              file_put_contents($argv[3], "$pkg@$got (base)\n", FILE_APPEND);
               exit(0);
           }
       }
       echo "CANDIDATE_CAPABILITY_PENDING=$pkg@$ver\n";
-    ' "$CANDIDATE_PKG" "$CANDIDATE_VER"
+    ' "$CANDIDATE_PKG" "$CANDIDATE_VER" "$WORK/candidate-exercised"
   fi
 )
 
@@ -340,10 +341,13 @@ cp -a "$WORK/base" "$WORK/house-mcp"
     php -r '
       $lock = json_decode((string) file_get_contents("composer.lock"), true);
       foreach ($lock["packages"] ?? [] as $p) {
-        if ($p["name"] === "milpa/mcp-server" && ltrim($p["version"], "v") === $argv[1] && ($p["dist"]["type"] ?? "") === "path") exit(0);
+        if ($p["name"] === "milpa/mcp-server" && ltrim($p["version"], "v") === $argv[1] && ($p["dist"]["type"] ?? "") === "path") {
+          file_put_contents($argv[2], "milpa/mcp-server@" . $argv[1] . " (mcp)\n", FILE_APPEND);
+          exit(0);
+        }
       }
       fwrite(STDERR, "candidate milpa/mcp-server was not installed from path\n"); exit(2);
-    ' "$CANDIDATE_VER"
+    ' "$CANDIDATE_VER" "$WORK/candidate-exercised"
   fi
   printf '%s\n%s\n%s\n' \
     '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"smoke","version":"1.0"}}}' \
@@ -386,10 +390,11 @@ verify_candidate_in_lock() {
                   fwrite(STDERR, "candidate $pkg expected $ver (path), got $got ($type)\n");
                   exit(2);
               }
+              file_put_contents($argv[3], "$pkg@$got (" . basename($argv[4]) . ")\n", FILE_APPEND);
               exit(0);
           }
       }
-    ' "$CANDIDATE_PKG" "$CANDIDATE_VER"
+    ' "$CANDIDATE_PKG" "$CANDIDATE_VER" "$WORK/candidate-exercised" "$house"
   )
 }
 
@@ -580,6 +585,11 @@ verify_sql_scaffold() {
 verify_sql_scaffold "api-sql-auth" "items" "items:create"
 verify_sql_scaffold "saas-multitenant" "workspaces" "workspaces:create"
 verify_sql_scaffold "worker-jobs" "deliveries" "notifications:enqueue"
+
+if [ -n "$CANDIDATE_PKG" ] && [ ! -s "$WORK/candidate-exercised" ]; then
+  echo "::error::candidate ${CANDIDATE_PKG} ${CANDIDATE_VER} was never installed from path in any verified house" >&2
+  exit 2
+fi
 
 # 4. Write clean Markdown summary (stdout + GITHUB_STEP_SUMMARY)
 PHPUNIT_SUMMARY=$(grep -E '^OK \(' "$WORK/base-phpunit.txt" | tail -n 1 || echo "OK")
