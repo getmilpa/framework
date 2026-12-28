@@ -1,6 +1,13 @@
 # Changelog
 
 
+## [0.68.2](https://github.com/getmilpa/framework/compare/v0.68.1...v0.68.2) (2026-12-28)
+
+
+### Bug Fixes
+
+* **recipes:** run house phpunit, phpstan and plugin style in recipe CI gate ([#242](https://github.com/getmilpa/framework/issues/242)) ([25eacab](https://github.com/getmilpa/framework/commit/25eacab30989460a1c1b41fc12373ac98cbab2e5))
+
 ## [0.68.1](https://github.com/getmilpa/framework/compare/v0.68.0...v0.68.1) (2026-12-27)
 
 
