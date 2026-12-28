@@ -1,6 +1,13 @@
 # Changelog
 
 
+## [0.69.0](https://github.com/getmilpa/framework/compare/v0.68.2...v0.69.0) (2026-12-28)
+
+
+### Features
+
+* **release:** run full pre-release smoke gate before every release ([#244](https://github.com/getmilpa/framework/issues/244)) ([f500d57](https://github.com/getmilpa/framework/commit/f500d57c69551fcaad5c1acdbb93c1c15561af29))
+
 ## [0.68.2](https://github.com/getmilpa/framework/compare/v0.68.1...v0.68.2) (2026-12-28)
 
 
