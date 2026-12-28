@@ -1,0 +1,77 @@
+# Apache-2.0 · (c) Rodrigo Vicente - TeamX Agency
+#
+# Deterministically locks closed issues after 14 days of inactivity so automated spam
+# cannot revive resolved threads. Zero LLM calls; actions pinned by full commit SHA.
+name: Lock closed issues
+
+on:
+  schedule:
+    - cron: '0 14 * * *'
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+concurrency:
+  group: lock-closed-issues
+
+jobs:
+  lock-closed-issues:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Lock closed issues after 14 days of inactivity
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        with:
+          script: |
+            const cutoffDate = new Date();
+            cutoffDate.setUTCDate(cutoffDate.getUTCDate() - 14);
+            const cutoff = cutoffDate.toISOString().split('T')[0];
+
+            const lockComment =
+              'This issue has been automatically locked after 14 days of inactivity since closure. ' +
+              'If you can still reproduce a related problem on a clean install of the latest release, ' +
+              'please open a new issue using the bug report form and reference this one.';
+
+            const query = `repo:${context.repo.owner}/${context.repo.repo} is:issue is:closed is:unlocked updated:<${cutoff}`;
+            const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+            const maxPerRun = 100;
+            const processed = new Set();
+            let totalLocked = 0;
+
+            while (totalLocked < maxPerRun) {
+              const { data } = await github.rest.search.issuesAndPullRequests({
+                q: query,
+                sort: 'updated',
+                order: 'asc',
+                per_page: 100,
+              });
+
+              const fresh = data.items.filter((item) => !processed.has(item.number));
+              if (fresh.length === 0) {
+                break;
+              }
+
+              for (const issue of fresh) {
+                if (totalLocked >= maxPerRun) {
+                  break;
+                }
+                processed.add(issue.number);
+                await github.rest.issues.createComment({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: issue.number,
+                  body: lockComment,
+                });
+                await github.rest.issues.lock({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: issue.number,
+                  lock_reason: 'resolved',
+                });
+                totalLocked++;
+                await sleep(1000);
+              }
+            }
+
+            core.info(`Locked ${totalLocked} closed issue(s) inactive before ${cutoff}.`);

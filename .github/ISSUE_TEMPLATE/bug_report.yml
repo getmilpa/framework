@@ -1,0 +1,56 @@
+name: Bug report (reproducible on clean install)
+description: Report a defect backed by a minimal clean-install reproducer.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Milpa treats every bug report as a falsifiable engineering claim.
+        Please provide a **minimal clean-install reproducer** (`composer create-project milpa/framework ...`) so maintainers can verify the failure deterministically. Reports based solely on static inspection without a runnable reproduction may be closed.
+
+  - type: input
+    id: versions
+    attributes:
+      label: Milpa & PHP versions
+      description: Output of `php -v` and `composer show "milpa/*"` inside the clean project.
+      placeholder: "PHP 8.4.x · milpa/framework 0.69.1 · milpa/app-runtime 0.257.2"
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproducer
+    attributes:
+      label: Minimal clean-install reproducer
+      description: Exact commands or failing PHPUnit test starting from a fresh `composer create-project milpa/framework` directory.
+      placeholder: |
+        composer create-project milpa/framework /tmp/repro --no-interaction
+        cd /tmp/repro
+        php bin/coa ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Observed failure (exact output & exit code)
+      description: Paste the verbatim failing output or failing assertion.
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What the documented contract or test should produce instead.
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Verification checklist
+      options:
+        - label: I reproduced this failure on a clean install of the latest release (not static inspection alone).
+          required: true
+        - label: I redacted any secrets, tokens, or local hostnames from the output above.
+          required: true
