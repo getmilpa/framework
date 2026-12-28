@@ -123,7 +123,7 @@ final class TheSkeletonShipsTheFirstHourTest extends TestCase
     public function testTheWebFormIsAFormSomebodyCanSend(): void
     {
         self::assertSame([
-            ['op' => 'make', 'args' => ['what' => 'form', 'plugin' => 'Contacts', 'name' => 'Inquiry', 'route' => '/contacts', 'fields' => 'name:string:80, email:string:160, message:text']],
+            ['op' => 'make', 'args' => ['what' => 'form', 'plugin' => 'Contacts', 'name' => 'Inquiry', 'table' => 'inquiries', 'route' => '/contacts', 'fields' => 'name:string:80, email:string:160, message:text']],
             ['op' => 'plugins.register', 'args' => ['name' => 'Contacts']],
         ], $this->recipe('web-forms-live')['work']);
     }

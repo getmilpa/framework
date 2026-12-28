@@ -26,6 +26,7 @@
                 "what": "form",
                 "plugin": "Contacts",
                 "name": "Inquiry",
+                "table": "inquiries",
                 "route": "/contacts",
                 "fields": "name:string:80, email:string:160, message:text"
             }
