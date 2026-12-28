@@ -17,8 +17,8 @@ namespace App\Tests\Http;
 use App\Http\HttpMiddlewareConfig;
 use App\Http\NotFoundMiddleware;
 use App\Tests\Support\TemporaryDirectory;
+use Milpa\AppRuntime\Support\AppKernel;
 use Milpa\Runtime\Http\RequestHandler;
-use Milpa\Runtime\Kernel;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Nyholm\Psr7\Response;
 use Nyholm\Psr7\ServerRequest;
@@ -210,12 +210,7 @@ final class NotFoundMiddlewareTest extends TestCase
             $directory->remove();
         }
 
-        $root = \dirname(__DIR__, 2);
-        /** @var array{container: \Milpa\Interfaces\Di\DIContainerInterface, plugins: list<class-string>} $boot */
-        $boot = require $root . '/config/boot.php';
-        /** @var array<string, mixed> $app */
-        $app = require $root . '/config/app.php';
-        $kernel = Kernel::boot(['root' => $root, 'plugins' => $boot['plugins'], 'config' => $app, 'container' => $boot['container']]);
+        $kernel = AppKernel::boot(\dirname(__DIR__, 2));
 
         return new RequestHandler($kernel, new Psr17Factory(), $middleware);
     }

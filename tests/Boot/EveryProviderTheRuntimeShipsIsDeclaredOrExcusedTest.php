@@ -14,10 +14,10 @@ declare(strict_types=1);
 
 namespace App\Tests\Boot;
 
+use Milpa\AppRuntime\Support\AppKernel;
 use Milpa\AppRuntime\Support\Operations;
 use Milpa\Command\CommandProvider;
 use Milpa\Command\Operation;
-use Milpa\Runtime\Kernel;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -150,15 +150,7 @@ final class EveryProviderTheRuntimeShipsIsDeclaredOrExcusedTest extends TestCase
     /** @return list<string> */
     private function offered(): array
     {
-        $boot = require $this->root . '/config/boot.php';
-        $config = require $this->root . '/config/app.php';
-        $kernel = Kernel::boot([
-            'root' => $this->root,
-            'plugins' => $boot['plugins'],
-            'config' => $config,
-            'container' => $boot['container'],
-        ]);
-        $boot['container']->registerService(Kernel::class, $kernel);
+        $kernel = AppKernel::boot($this->root);
 
         return array_map(static fn (Operation $op): string => $op->name, Operations::all($kernel, $this->root));
     }
