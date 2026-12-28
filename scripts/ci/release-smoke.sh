@@ -36,7 +36,7 @@ for arg in "$@"; do
   esac
 done
 
-CHROME="$(command -v chromium || command -v google-chrome || command -v chromium-browser || true)"
+CHROME="$(command -v google-chrome || command -v chromium || command -v chromium-browser || true)"
 if [ -z "$CHROME" ]; then
   echo "::error::headless Chrome/Chromium not found; cannot prove browser console and CSP" >&2
   exit 2
@@ -103,7 +103,7 @@ start_server() {
   local probe_path="${3:-/}"
   local log="$WORK/php-server-${port}.log"
   stop_procs
-  (cd "$house" && php -S "127.0.0.1:${port}" -t public >"$log" 2>&1) &
+  (cd "$house" && exec php -S "127.0.0.1:${port}" -t public >"$log" 2>&1) &
   SERVER_PID=$!
   for _ in $(seq 1 40); do
     if curl -s -o /dev/null "http://127.0.0.1:${port}${probe_path}"; then
@@ -124,17 +124,24 @@ run_cdp() {
   cdp_port="$(pick_port)"
   mkdir -p "$profile"
   "$CHROME" --headless=new --no-sandbox --disable-gpu --disable-dev-shm-usage \
+    --no-first-run --no-default-browser-check --disable-background-networking \
+    --disable-extensions --disable-sync --metrics-recording-only --mute-audio \
+    --remote-debugging-address=127.0.0.1 \
     --user-data-dir="$profile" \
     --remote-debugging-port="$cdp_port" \
     about:blank >"$WORK/chrome-${mode}.log" 2>&1 &
   CHROME_PID=$!
   local rc=0
   node "$SCRIPT_DIR/smoke-cdp.mjs" "$mode" "$cdp_port" "$url" >"$WORK/cdp-${mode}.json" || rc=$?
+  local chrome_alive="no"
+  if kill -0 "$CHROME_PID" 2>/dev/null; then
+    chrome_alive="yes"
+  fi
   kill "$CHROME_PID" 2>/dev/null || true
   wait "$CHROME_PID" 2>/dev/null || true
   CHROME_PID=""
   if [ "$rc" -ne 0 ]; then
-    echo "::error::Headless browser CDP check failed for mode=${mode}" >&2
+    echo "::error::Headless browser CDP check failed for mode=${mode} (chrome=${CHROME}, alive=${chrome_alive})" >&2
     cat "$WORK/cdp-${mode}.json" >&2 || true
     cat "$WORK/chrome-${mode}.log" >&2 || true
     exit 1
