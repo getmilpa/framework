@@ -15,12 +15,52 @@ jobs:
       package: milpa/framework
       profile: core
 
+  smoke:
+    name: Pre-release smoke (PHP 8.4)
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'release-please--')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
+        env:
+          fail-fast: 'true'
+        with:
+          php-version: '8.4'
+          extensions: pdo_sqlite, sodium
+          coverage: none
+
+      - name: Setup Node 22 for headless Chrome CDP
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+
+      - name: Prepare bubblewrap confinement
+        run: |
+          sudo apt-get update -qq || exit 2
+          sudo apt-get install --yes bubblewrap || exit 2
+          if [ -f /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || exit 2
+          fi
+          bwrap --unshare-all --ro-bind / / -- true || exit 2
+
+      - name: Run full pre-release smoke (dist archive, CLI, HTTP, MCP, 5 recipes, Chromium CDP)
+        run: bash scripts/ci/release-smoke.sh
+
   release-candidate:
-    needs: rc
+    needs: [rc, smoke]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - env:
-          RESULT: ${{ needs.rc.result }}
+          RC_RESULT: ${{ needs.rc.result }}
+          SMOKE_RESULT: ${{ needs.smoke.result }}
           RELEASE: ${{ github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'release-please--') }}
-        run: test "$RESULT" = success || { test "$RESULT" = skipped && test "$RELEASE" = false; }
+        run: |
+          if [ "$RELEASE" = true ]; then
+            test "$RC_RESULT" = success && test "$SMOKE_RESULT" = success
+          else
+            test "$RC_RESULT" = skipped && test "$SMOKE_RESULT" = skipped
+          fi
