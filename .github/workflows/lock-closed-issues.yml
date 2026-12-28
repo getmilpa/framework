@@ -35,16 +35,19 @@ jobs:
 
             const query = `repo:${context.repo.owner}/${context.repo.repo} is:issue is:closed is:unlocked updated:<${cutoff}`;
             const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-            const maxPerRun = 100;
+            const maxPerRun = 50;
             const processed = new Set();
             let totalLocked = 0;
+            let totalFailed = 0;
+            let page = 1;
 
-            while (totalLocked < maxPerRun) {
+            while (totalLocked < maxPerRun && page <= 10) {
               const { data } = await github.rest.search.issuesAndPullRequests({
                 q: query,
                 sort: 'updated',
                 order: 'asc',
                 per_page: 100,
+                page,
               });
 
               const fresh = data.items.filter((item) => !processed.has(item.number));
@@ -57,21 +60,32 @@ jobs:
                   break;
                 }
                 processed.add(issue.number);
-                await github.rest.issues.createComment({
-                  owner: context.repo.owner,
-                  repo: context.repo.repo,
-                  issue_number: issue.number,
-                  body: lockComment,
-                });
-                await github.rest.issues.lock({
-                  owner: context.repo.owner,
-                  repo: context.repo.repo,
-                  issue_number: issue.number,
-                  lock_reason: 'resolved',
-                });
-                totalLocked++;
-                await sleep(1000);
+                try {
+                  // Lock first so a transient failure never bumps updated_at with an orphan comment.
+                  await github.rest.issues.lock({
+                    owner: context.repo.owner,
+                    repo: context.repo.repo,
+                    issue_number: issue.number,
+                    lock_reason: 'resolved',
+                  });
+                  await github.rest.issues.createComment({
+                    owner: context.repo.owner,
+                    repo: context.repo.repo,
+                    issue_number: issue.number,
+                    body: lockComment,
+                  });
+                  totalLocked++;
+                } catch (error) {
+                  totalFailed++;
+                  core.warning(`Failed to lock issue #${issue.number}: ${error.message}`);
+                }
+                await sleep(2000);
               }
+
+              if (data.items.length < 100) {
+                break;
+              }
+              page++;
             }
 
-            core.info(`Locked ${totalLocked} closed issue(s) inactive before ${cutoff}.`);
+            core.info(`Locked ${totalLocked} closed issue(s) inactive before ${cutoff} (${totalFailed} failed).`);
