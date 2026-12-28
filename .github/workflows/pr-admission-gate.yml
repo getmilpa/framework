@@ -39,14 +39,13 @@ jobs:
             const trustedBots = new Set(['release-please[bot]', 'dependabot[bot]', 'renovate[bot]']);
             const login = pr.user?.login ?? '';
             const isTrustedBot = pr.user?.type === 'Bot' && trustedBots.has(login);
-            const isSameRepoActionBot =
-              pr.user?.type === 'Bot' &&
-              login === 'github-actions[bot]' &&
+            const isSameRepoBranch =
               pr.head?.repo?.id !== undefined &&
               pr.head.repo.id === pr.base?.repo?.id;
 
-            if (maintainerRoles.has(pr.author_association) || isTrustedBot || isSameRepoActionBot) {
-              core.info(`Admitted: ${login} (${pr.author_association || 'bot'}) is exempt from external Issue-first gating.`);
+            if (maintainerRoles.has(pr.author_association) || isTrustedBot || isSameRepoBranch) {
+              const reason = isSameRepoBranch ? 'same-repo branch (write access)' : (pr.author_association || 'bot');
+              core.info(`Admitted: ${login} (${reason}) is exempt from external Issue-first gating.`);
               return;
             }
 
