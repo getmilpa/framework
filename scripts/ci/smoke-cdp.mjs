@@ -12,16 +12,24 @@ if (!mode || !cdpPort || !targetUrl || !["welcome", "contacts"].includes(mode)) 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function getWsUrl(port) {
-  for (let i = 0; i < 40; i++) {
+  let lastErr = "no targets yet";
+  for (let i = 0; i < 120; i++) {
     try {
       const res = await fetch(`http://127.0.0.1:${port}/json/list`);
-      const targets = await res.json();
-      const page = targets.find((t) => t.type === "page" && t.webSocketDebuggerUrl);
-      if (page) return page.webSocketDebuggerUrl;
-    } catch {}
-    await wait(200);
+      if (!res.ok) {
+        lastErr = `HTTP ${res.status}`;
+      } else {
+        const targets = await res.json();
+        const page = targets.find((t) => t.type === "page" && t.webSocketDebuggerUrl);
+        if (page) return page.webSocketDebuggerUrl;
+        lastErr = `targets=${JSON.stringify(targets.map((t) => t.type))}`;
+      }
+    } catch (err) {
+      lastErr = err?.cause?.code || err?.message || String(err);
+    }
+    await wait(250);
   }
-  throw new Error("Timed out waiting for headless browser CDP target");
+  throw new Error(`Timed out waiting for headless browser CDP target on 127.0.0.1:${port} (${lastErr})`);
 }
 
 const ws = new WebSocket(await getWsUrl(cdpPort));
