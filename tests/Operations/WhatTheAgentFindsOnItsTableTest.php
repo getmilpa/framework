@@ -18,10 +18,10 @@ use App\Tests\Support\OptIn;
 use Milpa\Agent\AutonomyMode;
 use Milpa\Agent\SessionStore;
 use Milpa\AppRuntime\Operations\AgentOperations;
+use Milpa\AppRuntime\Support\AppKernel;
 use Milpa\AppRuntime\Support\Operations;
 use Milpa\EventStore\InMemoryEventStore;
 use Milpa\Runtime\Kernel;
-use Milpa\ToolRuntime\ToolRegistry;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
@@ -113,20 +113,6 @@ final class WhatTheAgentFindsOnItsTableTest extends TestCase
     /** A kernel of its own: these tests register a store in the container, and the shared one keeps what it is given. */
     private function kernel(): Kernel
     {
-        $root = \dirname(__DIR__, 2);
-        /** @var array{container: \Milpa\Interfaces\Di\DIContainerInterface, plugins: list<class-string>} $boot */
-        $boot = require $root . '/config/boot.php';
-        /** @var array<string, mixed> $config */
-        $config = require $root . '/config/app.php';
-        $kernel = Kernel::boot([
-            'root' => $root,
-            'plugins' => $boot['plugins'],
-            'config' => $config,
-            'container' => $boot['container'],
-            'toolRegistry' => new ToolRegistry(new NullLogger()),
-        ]);
-        $boot['container']->registerService(Kernel::class, $kernel);
-
-        return $kernel;
+        return AppKernel::boot(\dirname(__DIR__, 2), new NullLogger());
     }
 }

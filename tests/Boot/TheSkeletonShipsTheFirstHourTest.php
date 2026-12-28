@@ -15,10 +15,10 @@ declare(strict_types=1);
 namespace App\Tests\Boot;
 
 use Milpa\AppRuntime\Recipe\Recipe;
+use Milpa\AppRuntime\Support\AppKernel;
 use Milpa\AppRuntime\Support\Capabilities;
 use Milpa\AppRuntime\Support\Operations;
 use Milpa\Command\Operation;
-use Milpa\Runtime\Kernel;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -192,15 +192,7 @@ final class TheSkeletonShipsTheFirstHourTest extends TestCase
     /** @return array<string, Operation> what this house offers, by name */
     private function operations(): array
     {
-        $boot = require $this->root . '/config/boot.php';
-        $config = require $this->root . '/config/app.php';
-        $kernel = Kernel::boot([
-            'root' => $this->root,
-            'plugins' => $boot['plugins'],
-            'config' => $config,
-            'container' => $boot['container'],
-        ]);
-        $boot['container']->registerService(Kernel::class, $kernel);
+        $kernel = AppKernel::boot($this->root);
 
         return array_column(Operations::all($kernel, $this->root), null, 'name');
     }

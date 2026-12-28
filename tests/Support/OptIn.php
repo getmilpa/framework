@@ -46,6 +46,7 @@ final class OptIn
         'Milpa\\DevTools\\'   => 'milpa/devtools',
         'Milpa\\EventStore\\' => 'milpa/event-store',
         'Milpa\\McpServer\\'  => 'milpa/mcp-server',
+        'Milpa\\OpenApi\\'    => 'milpa/openapi',
     ];
 
     /**

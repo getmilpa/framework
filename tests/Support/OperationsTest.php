@@ -15,10 +15,10 @@ declare(strict_types=1);
 namespace App\Tests\Support;
 
 use Milpa\AppRuntime\Operations\AgentOperations;
+use Milpa\AppRuntime\Support\AppKernel;
 use Milpa\AppRuntime\Support\Operations;
 use Milpa\Container\DIContainer;
 use Milpa\Runtime\Kernel;
-use Milpa\ToolRuntime\ToolRegistry;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
@@ -47,25 +47,7 @@ final class OperationsTest extends TestCase
 
     private function kernel(): Kernel
     {
-        if (self::$kernel !== null) {
-            return self::$kernel;
-        }
-
-        /** @var array{container: \Milpa\Interfaces\Di\DIContainerInterface, plugins: list<class-string>} $boot */
-        $boot = require $this->root() . '/config/boot.php';
-        /** @var array<string, mixed> $config */
-        $config = require $this->root() . '/config/app.php';
-
-        $kernel = Kernel::boot([
-            'root' => $this->root(),
-            'plugins' => $boot['plugins'],
-            'config' => $config,
-            'container' => $boot['container'],
-            'toolRegistry' => new ToolRegistry(new NullLogger()),
-        ]);
-        $boot['container']->registerService(Kernel::class, $kernel);
-
-        return self::$kernel = $kernel;
+        return self::$kernel ??= AppKernel::boot($this->root(), new NullLogger());
     }
 
     /**

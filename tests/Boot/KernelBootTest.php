@@ -15,8 +15,8 @@ declare(strict_types=1);
 namespace App\Tests\Boot;
 
 use App\Plugins\HelloPlugin\HelloPlugin;
+use Milpa\AppRuntime\Support\AppKernel;
 use Milpa\Runtime\Http\RequestHandler;
-use Milpa\Runtime\Kernel;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Nyholm\Psr7\ServerRequest;
 use PHPUnit\Framework\TestCase;
@@ -31,10 +31,12 @@ final class KernelBootTest extends TestCase
 {
     public function testTheKernelBootsWithTheConfiguredPluginList(): void
     {
-        $kernel = Kernel::boot($this->bootConfig());
+        $root = \dirname(__DIR__, 2);
+        $kernel = AppKernel::boot($root);
 
-        /** @var list<class-string> $configuredPlugins */
-        $configuredPlugins = $this->bootConfig()['plugins'];
+        /** @var array{container: \Milpa\Interfaces\Di\DIContainerInterface, plugins: list<class-string>} $boot */
+        $boot = require $root . '/config/boot.php';
+        $configuredPlugins = $boot['plugins'];
 
         $this->assertContains(HelloPlugin::class, $configuredPlugins);
         $this->assertSame($configuredPlugins, \array_map(static fn (object $p): string => $p::class, $kernel->plugins()));
@@ -43,7 +45,7 @@ final class KernelBootTest extends TestCase
 
     public function testGetSlashDispatchesToTheHomeControllerAndReturns200(): void
     {
-        $kernel = Kernel::boot($this->bootConfig());
+        $kernel = AppKernel::boot(\dirname(__DIR__, 2));
         $handler = new RequestHandler($kernel, new Psr17Factory());
 
         $response = $handler->handle(new ServerRequest('GET', '/'));
@@ -77,7 +79,7 @@ final class KernelBootTest extends TestCase
      */
     public function testEveryCommandTheWelcomePageRecommendsExists(): void
     {
-        $kernel = Kernel::boot($this->bootConfig());
+        $kernel = AppKernel::boot(\dirname(__DIR__, 2));
         $handler = new RequestHandler($kernel, new Psr17Factory());
 
         $body = (string) $handler->handle(new ServerRequest('GET', '/'))->getBody();
@@ -161,12 +163,11 @@ final class KernelBootTest extends TestCase
     public function testTheConfigBagGreetingReachesThePage(): void
     {
         $root = \dirname(__DIR__, 2);
-        /** @var array<string, mixed> $appConfig */
-        $appConfig = require $root . '/config/app.php';
+        $appConfig = AppKernel::config($root);
         $greeting = (new \Milpa\Runtime\Config($appConfig))->get('app.greeting');
         $this->assertIsString($greeting);
 
-        $kernel = Kernel::boot($this->bootConfig());
+        $kernel = AppKernel::boot($root);
         $handler = new RequestHandler($kernel, new Psr17Factory());
 
         $response = $handler->handle(new ServerRequest('GET', '/'));
@@ -178,29 +179,11 @@ final class KernelBootTest extends TestCase
 
     public function testAnUnmatchedPathReturns404(): void
     {
-        $kernel = Kernel::boot($this->bootConfig());
+        $kernel = AppKernel::boot(\dirname(__DIR__, 2));
         $handler = new RequestHandler($kernel, new Psr17Factory());
 
         $response = $handler->handle(new ServerRequest('GET', '/does-not-exist'));
 
         $this->assertSame(404, $response->getStatusCode());
-    }
-
-    /**
-     * Boots exactly the way `public/index.php` and `bin/coa` do — through `config/boot.php`,
-     * which resolves the container and the plugins that actually boot together. Assembling those
-     * two separately here would test an app no entry point produces.
-     *
-     * @return array{root: string, plugins: list<class-string>, config: array<string, mixed>, container: \Milpa\Interfaces\Di\DIContainerInterface}
-     */
-    private function bootConfig(): array
-    {
-        $root = \dirname(__DIR__, 2);
-        /** @var array{container: \Milpa\Interfaces\Di\DIContainerInterface, plugins: list<class-string>} $boot */
-        $boot = require $root . '/config/boot.php';
-        /** @var array<string, mixed> $config */
-        $config = require $root . '/config/app.php';
-
-        return ['root' => $root, 'plugins' => $boot['plugins'], 'config' => $config, 'container' => $boot['container']];
     }
 }
