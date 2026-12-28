@@ -134,6 +134,13 @@ apply_recipe() {
           exit(1);
       }
     ' "$WORK/${recipe}-apply.json" "$expected_kind"
+
+    # The house's own PHPUnit suite (including TheHouseDerivesItsDesignUrlsTest and
+    # MethodComplexityRatchetTest), PHPStan analysis, and config/plugins.php style
+    # must stay 100% green after every recipe.
+    vendor/bin/phpunit --fail-on-warning --fail-on-phpunit-warning < /dev/null
+    vendor/bin/phpstan analyse --no-progress --memory-limit=1G
+    PHP_CS_FIXER_IGNORE_ENV=1 vendor/bin/php-cs-fixer fix --dry-run --diff config/plugins.php
   )
 }
 
@@ -192,6 +199,7 @@ status=$(curl -s -o "$WORK/notes-post-unauth.body" -w '%{http_code}' -X POST \
   -d '{"title":"Unsigned write","body":"must be refused","done":false}' \
   "http://127.0.0.1:${port}/notes")
 test "$status" = "401" || { echo "::error::unauthenticated POST /notes returned $status (expected 401 fail-closed)" >&2; cat "$WORK/notes-post-unauth.body" >&2; exit 1; }
+grep -Fq 'capabilities:enable milpa/auth --sign' "$WORK/notes-post-unauth.body" || { echo "::error::POST /notes 401 hint missing --sign" >&2; cat "$WORK/notes-post-unauth.body" >&2; exit 1; }
 stop_server
 echo "PASS notes (GET /notes 200 JSON + Strict CSP + POST /notes 401 fail-closed)"
 
@@ -205,12 +213,12 @@ apply_recipe "web-forms-live" "starter"
     foreach (array_merge($lock["packages"] ?? [], $lock["packages-dev"] ?? []) as $pkg) {
         $versions[$pkg["name"]] = ltrim((string) ($pkg["version"] ?? ""), "v");
     }
-    if (!isset($versions["milpa/forms"]) || version_compare($versions["milpa/forms"], "0.5.0", "<")) {
-        fwrite(STDERR, "expected milpa/forms >= 0.5.0, got " . ($versions["milpa/forms"] ?? "missing") . "\n");
+    if (!isset($versions["milpa/forms"]) || version_compare($versions["milpa/forms"], "0.6.0", "<")) {
+        fwrite(STDERR, "expected milpa/forms >= 0.6.0, got " . ($versions["milpa/forms"] ?? "missing") . "\n");
         exit(1);
     }
-    if (!isset($versions["milpa/devtools"]) || version_compare($versions["milpa/devtools"], "0.59.1", "<")) {
-        fwrite(STDERR, "expected milpa/devtools >= 0.59.1, got " . ($versions["milpa/devtools"] ?? "missing") . "\n");
+    if (!isset($versions["milpa/devtools"]) || version_compare($versions["milpa/devtools"], "0.59.4", "<")) {
+        fwrite(STDERR, "expected milpa/devtools >= 0.59.4, got " . ($versions["milpa/devtools"] ?? "missing") . "\n");
         exit(1);
     }
     echo "resolved milpa/forms=" . $versions["milpa/forms"] . " milpa/devtools=" . $versions["milpa/devtools"] . "\n";
@@ -225,6 +233,11 @@ test "$status" = "200" || { echo "::error::GET /contacts returned $status" >&2; 
 grep -qi '^content-security-policy:' "$WORK/contacts-get.hdr" || { echo "::error::missing CSP header on GET /contacts" >&2; exit 1; }
 grep -Fq '<form' "$WORK/contacts-get.body" || { echo "::error::missing <form on GET /contacts" >&2; exit 1; }
 grep -Fq '<link rel="icon" type="image/svg+xml" href="/design/milpa-app-icon.svg">' "$WORK/contacts-get.body" || { echo "::error::missing icon link on GET /contacts" >&2; exit 1; }
+grep -Fq '<link rel="stylesheet" href="/design/milpa-fonts.css">' "$WORK/contacts-get.body" || { echo "::error::missing fonts stylesheet on GET /contacts" >&2; exit 1; }
+grep -Fq '<link rel="stylesheet" href="/design/milpa-tokens.css">' "$WORK/contacts-get.body" || { echo "::error::missing tokens stylesheet on GET /contacts" >&2; exit 1; }
+grep -Fq '<link rel="stylesheet" href="/contacts.css">' "$WORK/contacts-get.body" || { echo "::error::missing form stylesheet on GET /contacts" >&2; exit 1; }
+grep -Fq 'autocomplete="name"' "$WORK/contacts-get.body" || { echo "::error::missing autocomplete=name on GET /contacts" >&2; exit 1; }
+grep -Fq 'autocomplete="email"' "$WORK/contacts-get.body" || { echo "::error::missing autocomplete=email on GET /contacts" >&2; exit 1; }
 csrf_422=$(php -r '
   $html = file_get_contents($argv[1]);
   if (!preg_match("/name=\"_csrf\"\s+value=\"([^\"]+)\"/", $html, $m) && !preg_match("/value=\"([^\"]+)\"\s+name=\"_csrf\"/", $html, $m)) {
@@ -234,11 +247,20 @@ csrf_422=$(php -r '
   echo html_entity_decode($m[1], ENT_QUOTES | ENT_HTML5, "UTF-8");
 ' "$WORK/contacts-get.body")
 
-# 2b. GET /design/milpa-app-icon.svg -> 200 image/svg+xml
+# 2b. GET /design/milpa-app-icon.svg -> 200 image/svg+xml & stylesheets -> 200 text/css without cookies
 status=$(curl -s -D "$WORK/icon.hdr" -o "$WORK/icon.body" -w '%{http_code}' "http://127.0.0.1:${port}/design/milpa-app-icon.svg")
 test "$status" = "200" || { echo "::error::GET /design/milpa-app-icon.svg returned $status" >&2; exit 1; }
 grep -qi '^content-type:.*image/svg+xml' "$WORK/icon.hdr" || { echo "::error::unexpected Content-Type for icon" >&2; cat "$WORK/icon.hdr" >&2; exit 1; }
 grep -Fq '<svg' "$WORK/icon.body" || { echo "::error::icon response is not SVG" >&2; exit 1; }
+for css_path in /design/milpa-fonts.css /design/milpa-tokens.css /contacts.css; do
+  status=$(curl -s -D "$WORK/css.hdr" -o "$WORK/css.body" -w '%{http_code}' "http://127.0.0.1:${port}${css_path}")
+  test "$status" = "200" || { echo "::error::GET ${css_path} returned $status" >&2; exit 1; }
+  grep -qi '^content-type:.*text/css' "$WORK/css.hdr" || { echo "::error::unexpected Content-Type for ${css_path}" >&2; cat "$WORK/css.hdr" >&2; exit 1; }
+  if grep -qi '^set-cookie:' "$WORK/css.hdr"; then
+    echo "::error::public stylesheet ${css_path} must not set cookies" >&2
+    exit 1
+  fi
+done
 
 # 2c. POST /contacts without CSRF -> 403
 status=$(curl -s -o "$WORK/contacts-403.body" -w '%{http_code}' -X POST \
@@ -257,6 +279,7 @@ status=$(curl -s -b "$WORK/contacts-422.cookies" -o "$WORK/contacts-422.body" -w
   "http://127.0.0.1:${port}/contacts")
 test "$status" = "422" || { echo "::error::POST /contacts invalid input returned $status (expected 422)" >&2; exit 1; }
 grep -Fq '<link rel="icon" type="image/svg+xml" href="/design/milpa-app-icon.svg">' "$WORK/contacts-422.body" || { echo "::error::missing icon link on POST 422" >&2; exit 1; }
+grep -Fq '<link rel="stylesheet" href="/contacts.css">' "$WORK/contacts-422.body" || { echo "::error::missing form stylesheet on POST 422" >&2; exit 1; }
 
 # 2e. Fresh GET + valid POST /contacts -> 201 with icon link
 status=$(curl -s -c "$WORK/contacts-201.cookies" -o "$WORK/contacts-get2.body" -w '%{http_code}' "http://127.0.0.1:${port}/contacts")
@@ -276,6 +299,7 @@ status=$(curl -s -b "$WORK/contacts-201.cookies" -o "$WORK/contacts-201.body" -w
   "http://127.0.0.1:${port}/contacts")
 test "$status" = "201" || { echo "::error::POST /contacts valid input returned $status (expected 201)" >&2; cat "$WORK/contacts-201.body" >&2; exit 1; }
 grep -Fq '<link rel="icon" type="image/svg+xml" href="/design/milpa-app-icon.svg">' "$WORK/contacts-201.body" || { echo "::error::missing icon link on POST 201" >&2; exit 1; }
+grep -Fq '<link rel="stylesheet" href="/contacts.css">' "$WORK/contacts-201.body" || { echo "::error::missing form stylesheet on POST 201" >&2; exit 1; }
 
 # 2f. Privacy: anonymous GET /contacts never discloses prior submissions
 status=$(curl -s -o "$WORK/contacts-anon.body" -w '%{http_code}' "http://127.0.0.1:${port}/contacts")
