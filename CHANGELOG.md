@@ -1,6 +1,13 @@
 # Changelog
 
 
+## [0.69.1](https://github.com/getmilpa/framework/compare/v0.69.0...v0.69.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **tests:** boot skeleton tests via AppKernel and require app-runtime 0.257.2 ([#248](https://github.com/getmilpa/framework/issues/248)) ([f2bb41e](https://github.com/getmilpa/framework/commit/f2bb41efabae289261dd52d4872507c6c60e9806))
+
 ## [0.69.0](https://github.com/getmilpa/framework/compare/v0.68.2...v0.69.0) (2026-12-28)
 
 
