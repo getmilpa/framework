@@ -626,7 +626,7 @@ final class AgentOperationTest extends TestCase
         $this->llamar($agente, ['prompt' => 'sigue', 'session' => 's1']);
 
         $historial = $agente->histories[0];
-        self::assertSame('system', $historial[0]['role']);
+        self::assertSame('user', $historial[0]['role']);
         self::assertStringContainsString('ya se migraron tres entidades', $historial[0]['content']);
         self::assertCount(3, $historial, 'el resumen más los dos turnos que no cubre');
     }
@@ -732,7 +732,7 @@ final class AgentOperationTest extends TestCase
 
         // Y lo que recibió el modelo es la ventana NUEVA: resumen + los recientes + el prompt de ahora.
         $historial = $agente->histories[0];
-        self::assertSame('system', $historial[0]['role']);
+        self::assertSame('user', $historial[0]['role']);
         self::assertStringContainsString('una jornada larga', $historial[0]['content']);
         self::assertLessThan(30, \count($historial), 'la ventana se acortó');
 

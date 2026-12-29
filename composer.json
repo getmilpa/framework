@@ -38,7 +38,7 @@
     },
     "conflict": {
         "milpa/admin": "<0.41",
-        "milpa/agent": "<0.5",
+        "milpa/agent": "<0.55.6",
         "milpa/agent-workspace": "<0.98",
         "milpa/ai-gateway": "<0.8",
         "milpa/container": "<0.2.2",
