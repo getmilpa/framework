@@ -1,6 +1,13 @@
 # Changelog
 
 
+## [0.69.2](https://github.com/getmilpa/framework/compare/v0.69.1...v0.69.2) (2026-12-29)
+
+
+### Bug Fixes
+
+* **tests:** expect the session summary in the user role ([#252](https://github.com/getmilpa/framework/issues/252)) ([6fa3894](https://github.com/getmilpa/framework/commit/6fa3894fd3e3b7dce1642746a6a9a96d856294ad))
+
 ## [0.69.1](https://github.com/getmilpa/framework/compare/v0.69.0...v0.69.1) (2026-12-28)
 
 
