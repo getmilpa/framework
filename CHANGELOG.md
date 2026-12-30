@@ -1,6 +1,13 @@
 # Changelog
 
 
+## [0.69.3](https://github.com/getmilpa/framework/compare/v0.69.2...v0.69.3) (2026-12-30)
+
+
+### Bug Fixes
+
+* **tests:** keep MILPA_TRIAL out of child houses spawned by TheGuideExamplesWorkTest ([#264](https://github.com/getmilpa/framework/issues/264)) ([bfb78c8](https://github.com/getmilpa/framework/commit/bfb78c87ac00565b2bd4c5b2ea1d4755420db50a))
+
 ## [0.69.2](https://github.com/getmilpa/framework/compare/v0.69.1...v0.69.2) (2026-12-29)
 
 
