@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace App\Tests\Framework;
 
 use App\Tests\Http\IsolatedHttpTestCase;
+use Milpa\AppRuntime\Agent\TrialRunner;
 
 /**
  * What the README and the guide tell a newcomer to type, typed: in a private copy of the house, with an empty
@@ -106,6 +107,23 @@ final class TheGuideExamplesWorkTest extends IsolatedHttpTestCase
         self::assertStringContainsString('"callout"', $with, 'the screen the guide declares is made of one');
     }
 
+    /** An agent runs this suite in a trial, and what a trial is told of itself is not for the houses its tests make. */
+    public function testTheCopyIsNotToldOfTheTrialThatRunsThisSuite(): void
+    {
+        $told = getenv(TrialRunner::INSIDE_TRIAL_ENV);
+        $garden = getenv('GARDEN');
+        putenv(TrialRunner::INSIDE_TRIAL_ENV . '=1');
+        putenv('GARDEN=north');
+        try {
+            $heard = $this->php('-r', 'echo json_encode([getenv("' . TrialRunner::INSIDE_TRIAL_ENV . '"), getenv("GARDEN")]);');
+        } finally {
+            putenv(TrialRunner::INSIDE_TRIAL_ENV . ($told === false ? '' : '=' . $told));
+            putenv('GARDEN' . ($garden === false ? '' : '=' . $garden));
+        }
+
+        self::assertSame([0, '[false,"north"]'], $heard, 'and it hears everything else');
+    }
+
     public function testTheFirstTrialNeedsNoKeyAndTouchesNothingElse(): void
     {
         if (!str_contains((string) @file_get_contents(self::SOURCE . '/GUIDE.md'), 'recipe:try --recipe=notes')) {
@@ -192,7 +210,12 @@ final class TheGuideExamplesWorkTest extends IsolatedHttpTestCase
         return $this->runs(\PHP_BINARY, ...$arguments);
     }
 
-    /** @return array{int, string} */
+    /**
+     * The copy is a newcomer's house and no trial, also when a trial runs this suite: told that it is one, and in a room
+     * that shows it, the house would sign with a key of its own and lack nothing.
+     *
+     * @return array{int, string}
+     */
     private function runs(string ...$command): array
     {
         $keyring = $this->root . '/storage/keyring';
@@ -204,7 +227,7 @@ final class TheGuideExamplesWorkTest extends IsolatedHttpTestCase
             [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['redirect', 1]],
             $pipes,
             $this->root,
-            ['GNUPGHOME' => $keyring] + getenv(),
+            ['GNUPGHOME' => $keyring] + array_diff_key(getenv(), [TrialRunner::INSIDE_TRIAL_ENV => true]),
         );
         self::assertIsResource($process);
         $said = (string) stream_get_contents($pipes[1]);
