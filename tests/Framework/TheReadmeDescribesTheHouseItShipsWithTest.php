@@ -66,6 +66,26 @@ final class TheReadmeDescribesTheHouseItShipsWithTest extends TestCase
         }
     }
 
+    /** `coa rosetta` lives in opt-in `milpa/devtools`: any document that shows it must show enabling devtools first. */
+    public function testRosettaExampleEnablesDevtoolsFirst(): void
+    {
+        $checked = 0;
+        foreach (['README.md', 'GUIDE.md'] as $document) {
+            $text = (string) @file_get_contents(self::ROOT . '/' . $document);
+            $rosetta = strpos($text, 'php bin/coa rosetta');
+            if ($rosetta === false) {
+                continue;
+            }
+            ++$checked;
+            $enable = strpos($text, 'capabilities:enable milpa/devtools --sign');
+            self::assertNotFalse($enable, "{$document} shows `coa rosetta` without enabling `milpa/devtools` first");
+            self::assertLessThan($rosetta, $enable, "{$document} must enable `milpa/devtools` before the first `coa rosetta`");
+        }
+        if ($checked === 0) {
+            self::markTestSkipped('no document of this house shows `coa rosetta`');
+        }
+    }
+
     /**
      * Applied without its plan, a recipe needs the session store of `milpa/agent`, and unsigned it is refused: in
      * a new house, only `--plan=<digest> --sign` runs.

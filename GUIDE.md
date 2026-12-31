@@ -87,6 +87,20 @@ It exits `0` when the house boots, every plugin finds what it needs and its HTTP
 not, so a pipeline can run it. With `--json` the same answer is data, and a pass says `"ci_ok":true`. A `✗` under
 the promises of reversal is something for you to read: it does not fail the check.
 
+### Translate from what you already know: `coa rosetta`
+
+`milpa/devtools` also ships `coa rosetta`, a read-only idiom translator for Laravel and Symfony. It maps twelve
+workflows (`routing`, `validation`, `auth`, `data`, `queues`, `testing`, `scaffolding`, `config`, `openapi`, `ui`,
+`tenancy`, `governance`) — and familiar terms like `eloquent`, `sanctum`, `doctrine`, `messenger`, or `voter` — to
+Milpa contracts, checks which packages this house already has, and prints the exact `capabilities:enable` command
+for anything missing:
+
+```bash
+php bin/coa rosetta --from=laravel
+php bin/coa rosetta --from=symfony --topic=auth
+php bin/coa rosetta --topic=eloquent
+```
+
 ### bwrap: a package is tried before it is installed
 
 Before it installs anything, `capabilities:enable` boots the house with the new package inside

@@ -108,6 +108,25 @@ it. Neither of them is something you write.
 The corollary is the point: you never write the same capability twice, and you cannot have a
 capability that the terminal offers and an agent cannot reach.
 
+## Where you might be coming from
+
+| If you know | You'll recognize | What's different |
+|---|---|---|
+| **Laravel** | One CLI dispatcher (`bin/coa`), scaffolding (`make`), migrations, and jobs | No facades, no ActiveRecord, no package auto-discovery: every capability is an explicit `Operation`, dependencies are injected, and lasting changes demand `--sign` |
+| **Symfony** | Explicit DI, PHP attributes, typed services, and explicit HTTP routing | PSR-7/PSR-15 HTTP instead of `HttpKernel`, no bundle auto-wiring or YAML config graphs: what boots lives in `config/plugins.php`, what reaches HTTP lives in `config/http.php`, and one declaration projects to CLI, HTTP, MCP, and TUI |
+| **Plain PHP / PSR microservices** | Explicit PSR-7/PSR-15 middleware, small opt-in libraries, and zero hidden globals | One operation contract replaces separate CLI scripts, controllers, and MCP wrappers, with an effect profile enforced before the handler runs and an audit trail on every outcome |
+
+Ask the house itself to translate idioms — `coa rosetta` ships in `milpa/devtools`, inspects what
+this house already has installed, and prints the exact `capabilities:enable` command for anything
+missing:
+
+```bash
+php bin/coa capabilities:enable milpa/devtools --sign
+php bin/coa rosetta --from=laravel
+php bin/coa rosetta --from=symfony --topic=auth
+php bin/coa rosetta --topic=eloquent
+```
+
 ## The same operation, on four surfaces
 
 A claim like that is cheap, so here is the whole of it on one install. `plugins.list` is declared
